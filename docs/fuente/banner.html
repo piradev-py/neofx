@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<!-- Cabecera del README (docs/banner.png). Generar: bash generar.sh -->
+<html lang="es"><head><meta charset="utf-8"><style>
+@font-face { font-family: Bahn; src: url('file:///C:/Windows/Fonts/bahnschrift.ttf'); font-stretch: 75% 100%; font-weight: 300 700; }
+* { margin: 0; box-sizing: border-box; }
+html, body { width: 1280px; height: 440px; overflow: hidden; background: #0c0718; font-family: 'Segoe UI', sans-serif; }
+.l { position: relative; width: 1280px; height: 440px; overflow: hidden; border-radius: 28px;
+  background: radial-gradient(520px 300px at 640px 190px, rgba(150,70,255,.45), transparent 70%), radial-gradient(400px 260px at 140px 420px, rgba(40,200,255,.25), transparent 70%), radial-gradient(400px 260px at 1150px 40px, rgba(255,60,200,.22), transparent 70%), linear-gradient(160deg, #150b2c, #0a0614); }
+.rej { position: absolute; left: -200px; right: -200px; bottom: -60px; height: 260px; transform: perspective(500px) rotateX(64deg); transform-origin: 50% 100%;
+  background-image: linear-gradient(rgba(180,110,255,.30) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(60,210,255,.28) 1.5px, transparent 1.5px); background-size: 60px 60px;
+  -webkit-mask-image: linear-gradient(to top, #000 10%, transparent 90%); }
+.t { position: absolute; width: 250px; border-radius: 16px; overflow: hidden; border: 2px solid rgba(255,255,255,.25); box-shadow: 0 0 30px var(--c), 0 20px 40px rgba(0,0,0,.6); transform: perspective(900px) rotateY(var(--y)) rotateZ(var(--z)); }
+.t img { display: block; width: 100%; }
+.t span { position: absolute; left: 10px; bottom: 8px; font: 700 15px 'Segoe UI'; color: #fff; background: rgba(10,6,20,.75); padding: 3px 10px; border-radius: 20px; }
+.logo { position: absolute; left: 50%; top: 52px; width: 560px; transform: translateX(-50%); filter: drop-shadow(0 0 30px rgba(170,90,255,.6)); }
+.lema { position: absolute; left: 0; right: 0; top: 262px; text-align: center; font-family: Bahn; font-weight: 700; font-stretch: 85%; font-size: 46px; color: #fff; letter-spacing: .5px; text-shadow: 0 0 24px rgba(150,80,255,.7); }
+.lema b { background: linear-gradient(90deg, #5fe0ff, #c77dff, #ff6ad5); -webkit-background-clip: text; color: transparent; }
+.chips { position: absolute; left: 0; right: 0; top: 332px; display: flex; justify-content: center; gap: 14px; }
+.chips div { font: 600 19px 'Segoe UI'; color: #e9ddff; padding: 7px 18px; border-radius: 30px; background: rgba(255,255,255,.08); border: 1.5px solid rgba(200,160,255,.35); }
+</style></head><body><div class="l"><div class="rej"></div>
+  <div class="t" style="left:30px;top:40px;--y:24deg;--z:-6deg;--c:rgba(60,210,255,.5)"><img src="img/neon.jpg"><span>Neón</span></div>
+  <div class="t" style="left:60px;top:225px;--y:24deg;--z:5deg;--c:rgba(255,120,40,.45)"><img src="img/circulo.jpg"><span>Stinger</span></div>
+  <div class="t" style="right:30px;top:40px;--y:-24deg;--z:6deg;--c:rgba(255,80,200,.5)"><img src="img/reaccionar.jpg"><span>Reaccionar</span></div>
+  <div class="t" style="right:60px;top:225px;--y:-24deg;--z:-5deg;--c:rgba(170,90,255,.5)"><img src="img/vhs.jpg"><span>VHS</span></div>
+  <img class="logo" src="../../logo/usuario/neofx-v2.png">
+  <div class="lema">Efectos <b>pro</b> para tu directo en OBS</div>
+  <div class="chips"><div>🆓 Gratis</div><div>🪶 Ligero</div><div>🖱️ En un clic</div></div>
+</div></body></html>

@@ -1,43 +1,134 @@
-<p align="center"><img src="logo/usuario/neofx-v2.png" alt="NeoFX" width="520"></p>
+<p align="center">
+  <img src="docs/banner.png" alt="NeoFX: efectos pro para tu directo en OBS" width="100%">
+</p>
 
-<p align="center"><b>Plugins gratuitos, ligeros y fáciles para OBS Studio.</b><br>Pensados para quien empieza en el streaming y juega y emite en el mismo PC.</p>
+<p align="center">
+  <a href="https://github.com/piradev-py/neofx/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20DESCARGAR%20GRATIS-NeoFX%20para%20Windows-8b3dff?style=for-the-badge&labelColor=1a0f33" alt="Descargar NeoFX gratis" height="46"></a>
+</p>
 
-<p align="center"><a href="https://github.com/piradev-py/neofx/releases/latest"><b>⬇️ Descargar el instalador</b></a></p>
+<p align="center">
+  <img src="https://img.shields.io/github/v/release/piradev-py/neofx?style=flat-square&label=versi%C3%B3n&color=c77dff" alt="Versión">
+  <img src="https://img.shields.io/github/downloads/piradev-py/neofx/total?style=flat-square&label=descargas&color=5fe0ff" alt="Descargas">
+  <img src="https://img.shields.io/badge/OBS%20Studio-33%2B-302e31?style=flat-square&logo=obsstudio&logoColor=white" alt="OBS Studio 33 o posterior">
+  <img src="https://img.shields.io/badge/Windows-64%20bits-0078d4?style=flat-square&logo=windows&logoColor=white" alt="Windows de 64 bits">
+  <img src="https://img.shields.io/badge/licencia-GPL%20v2-ff6ad5?style=flat-square" alt="Licencia GPL v2">
+</p>
 
-*English: free, lightweight and beginner-friendly OBS Studio plugins: 13 camera styles, one-scene "Chat" and "React" layouts, and a stinger maker with your logo. Windows 64-bit, OBS Studio 33+.*
+<h3 align="center">Haz que tu directo parezca profesional sin saber de edición.<br>Tres plugins gratis para OBS que se usan con un clic y casi no gastan nada.</h3>
 
----
+<p align="center"><sub><i>English: free, lightweight, beginner-friendly OBS Studio plugins: 13 camera styles, one-scene "Chat" and "React" layouts, and a stinger maker with your logo.</i></sub></p>
 
-## Qué incluye
+<br>
 
-**🎨 Estilos de vídeo**: 13 estilos para tu cámara, el juego o la escena entera, con un solo control de intensidad: Natural, Cine, Cálido, Frío, Neón, Duotono, VHS, CRT, Glitch, Aberración cromática, Píxel, Remolino y Ojo de pez.
+## ✨ Qué puedes hacer
 
-**💬 Charlar y Reaccionar**: una sola escena para todo el directo. *Charlar* agranda tu cámara y pixela el fondo; *Reaccionar* pone delante la captura del juego o la pantalla, con marco y sombra. Se encienden y se apagan con el ojo del filtro, y todo vuelve a su sitio.
+<table>
+<tr>
+<td width="55%"><img src="docs/estilos.gif" alt="Estilos de vídeo en acción" width="100%"></td>
+<td>
 
-**✨ Tu stinger**: crea tu transición con logo sin editar vídeo. 10 animaciones (barridos, cortina, puertas, círculo, ola, fluido, pintura y glitch), tu logo en PNG, un texto opcional y los colores de tu canal.
+### 🎨 Dale estilo a tu cámara
 
-Todo funciona en la tarjeta gráfica y gasta muy poco: menos de 0,1 ms por fotograma a 1080p en una RTX 5060. Aún no está probado en gráficas integradas.
+**13 estilos** para tu cámara, tu juego o la escena entera: Cine, Neón, VHS, Glitch, CRT, Píxel, Ojo de pez…
 
-## Instalar
+Eliges uno de la lista y mueves **un solo control** para decidir cuánto se nota. Sin curvas ni ajustes raros.
 
-1. Descarga `NeoFX-…-instalador.exe` desde [Releases](https://github.com/piradev-py/neofx/releases/latest).
-2. Cierra OBS y ejecuta el instalador.
-3. Abre OBS y sigue «Cómo empezar».
+</td>
+</tr>
+<tr>
+<td width="55%"><img src="docs/escenas.gif" alt="Modos Charlar y Reaccionar en acción" width="100%"></td>
+<td>
 
-Requisitos: Windows de 64 bits y OBS Studio 33 o posterior.
+### 💬 Una sola escena para todo
 
-## Cómo empezar
+**Charlar**: tu cámara se pone grande y el fondo se pixela.
+**Reaccionar**: el juego o la pantalla se pone delante, con marco y sombra.
 
-| Plugin | Dónde está |
+Los enciendes y los apagas con el ojo del filtro, y **todo vuelve a su sitio**. Se acabó crear una escena para cada cosa.
+
+</td>
+</tr>
+<tr>
+<td width="55%"><img src="docs/stinger.gif" alt="Transiciones stinger en acción" width="100%"></td>
+<td>
+
+### 🎬 Tu transición con logo
+
+Crea tu **stinger** sin After Effects ni programas de edición: eliges una de las **10 animaciones**, pones tu logo y los colores de tu canal, y listo.
+
+Barridos, cortina, puertas, círculo, ola, fluido, pintura y glitch.
+
+</td>
+</tr>
+</table>
+
+> [!TIP]
+> **¿Juegas y emites en el mismo PC?** NeoFX trabaja en la tarjeta gráfica y gasta menos de 0,1 ms por fotograma a 1080p: no lo vas a notar.
+
+<br>
+
+## 🚀 Instálalo en 3 pasos
+
+| | |
+|:-:|---|
+| **1** | [**Descarga el instalador**](https://github.com/piradev-py/neofx/releases/latest) (`NeoFX-…-instalador.exe`, en *Assets*). |
+| **2** | **Cierra OBS** y abre el instalador. Puedes elegir qué plugins quieres. |
+| **3** | **Abre OBS** y búscalos en *Filtros* o en *Transiciones de escena*. ¡Ya está! |
+
+> [!NOTE]
+> Windows puede mostrar un aviso azul (SmartScreen) porque el instalador no está firmado. Pulsa **«Más información» → «Ejecutar de todas formas»**.
+
+<br>
+
+## 🧭 Dónde lo encuentro en OBS
+
+<p align="center"><img src="docs/donde-esta.png" alt="Menú de filtros de OBS con las opciones de NeoFX" width="560"></p>
+
+| Quiero… | Haz esto |
 |---|---|
-| Estilos de vídeo | Clic derecho en tu cámara, juego o escena → Filtros → + → «NeoFX: estilo de vídeo» |
-| Charlar y Reaccionar | Clic derecho en tu cámara → Filtros → + → «NeoFX: modo de escena» (la cámara, por encima de la captura en la lista de fuentes) |
-| Duplicar una fuente con otros filtros | Fuentes → + → «NeoFX: copia de fuente» |
-| Transición con tu logo | Transiciones de escena → + → «NeoFX: stinger» |
+| 🎨 Dar estilo a mi cámara | Clic derecho en tu cámara → **Filtros** → **+** → *NeoFX: estilo de vídeo* |
+| 💬 Charlar o reaccionar | Clic derecho en tu cámara → **Filtros** → **+** → *NeoFX: modo de escena* |
+| 🎬 Crear mi stinger | **Transiciones de escena** → **+** → *NeoFX: stinger* |
+| 🪞 Duplicar una fuente con otros filtros | **Fuentes** → **+** → *NeoFX: copia de fuente* |
 
-Para desinstalarlo: apaga los modos Charlar y Reaccionar, cierra OBS y quítalo desde Configuración de Windows → Aplicaciones → NeoFX.
+<br>
 
-## Compilar
+## ❓ Preguntas frecuentes
+
+<details>
+<summary><b>¿De verdad es gratis?</b></summary>
+<br>
+Sí, gratis y sin trucos: no hay versión de pago, marcas de agua ni anuncios. Es software libre: el código está aquí mismo.
+</details>
+
+<details>
+<summary><b>¿Funcionará en mi PC?</b></summary>
+<br>
+Necesitas Windows de 64 bits y OBS Studio 33 o posterior. Está pensado para equipos modestos, aunque todavía no se ha probado en PC con gráfica integrada. Si te falla, <a href="https://github.com/piradev-py/neofx/issues">cuéntanoslo</a>.
+</details>
+
+<details>
+<summary><b>En Reaccionar, la cámara queda tapada por el juego</b></summary>
+<br>
+Pon la cámara <b>por encima</b> de la captura del juego en la lista de fuentes de OBS.
+</details>
+
+<details>
+<summary><b>¿Cómo lo desinstalo?</b></summary>
+<br>
+Apaga los modos Charlar y Reaccionar, cierra OBS y quítalo desde <b>Configuración de Windows → Aplicaciones → NeoFX</b>.
+</details>
+
+<details>
+<summary><b>Encontré un fallo o tengo una idea</b></summary>
+<br>
+Abre un <a href="https://github.com/piradev-py/neofx/issues">issue</a>: explica qué hiciste y qué pasó, y si puedes añade una captura.
+</details>
+
+<br>
+
+<details>
+<summary><h2>🛠️ Para desarrolladores: cómo compilarlo</h2></summary>
 
 Se compila en Windows con [w64devkit](https://github.com/skeeto/w64devkit) contra las cabeceras de OBS Studio 33.0.3:
 
@@ -56,12 +147,15 @@ Se compila en Windows con [w64devkit](https://github.com/skeeto/w64devkit) contr
 4. Con OBS Studio instalado (enlaza contra sus DLL): `./compilar.ps1 -Plugin neofx-video` (o `neofx-escenas`, `neofx-stinger`). Con `-Instalar` lo copia a OBS (ciérralo antes).
 5. El instalador se crea con [Inno Setup](https://jrsoftware.org/isinfo.php) en `.herramientas/innosetup`: `./empaquetar.ps1`.
 
-Las pruebas (`pruebas/`, `probar.ps1`) cargan cada plugin en el motor de OBS sin abrir la interfaz.
+Las pruebas (`pruebas/`, `probar.ps1`) cargan cada plugin en el motor de OBS sin abrir la interfaz. Las imágenes de este README se generan desde `docs/fuente/`.
 
-## Avisos
+</details>
 
-NeoFX es un proyecto independiente de Pira Gaming. No forma parte de OBS Studio ni tiene relación con el OBS Project.
+---
 
-El código y el logo se han creado con ayuda de inteligencia artificial.
-
-Software libre con licencia [GPL v2 o posterior](LICENSE), sin garantía de ningún tipo.
+<p align="center">
+  <img src="logo/iconos/neofx-64.png" width="40" alt=""><br>
+  Hecho con 💜 por <b>Pira Gaming</b> para quien empieza en el streaming.<br>
+  <sub>NeoFX es un proyecto independiente: no forma parte de OBS Studio ni tiene relación con el OBS Project.<br>
+  El código y el logo se han creado con ayuda de inteligencia artificial. Software libre con licencia <a href="LICENSE">GPL v2 o posterior</a>, sin garantía de ningún tipo.</sub>
+</p>

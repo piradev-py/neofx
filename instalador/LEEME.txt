@@ -1,0 +1,44 @@
+﻿NeoFX 0.9.0, por Pira Gaming
+Plugins gratuitos, ligeros y fáciles para quien empieza en el streaming.
+Necesita Windows de 64 bits y OBS Studio 33 o posterior.
+
+CÓMO EMPEZAR
+Si tenías OBS abierto, ciérralo y vuelve a abrirlo.
+
+  Estilos de vídeo
+    Clic derecho en tu cámara, juego o escena > Filtros > + > "NeoFX: estilo de vídeo".
+
+  Charlar y Reaccionar
+    Clic derecho en tu cámara > Filtros > + > "NeoFX: modo de escena".
+    Enciéndelo y apágalo con el ojo del filtro, o con un atajo en Ajustes > Atajos.
+    La cámara debe estar por encima de la captura en la lista de fuentes.
+
+  Duplicar una fuente con otros filtros
+    Fuentes > + > "NeoFX: copia de fuente".
+
+  Transición con tu logo
+    Transiciones de escena > + > "NeoFX: stinger".
+
+PARA DESINSTALARLO
+Primero apaga en OBS los modos Charlar y Reaccionar, y cierra OBS.
+Después: Configuración de Windows > Aplicaciones > NeoFX.
+
+AVISOS
+NeoFX es un proyecto independiente. No forma parte de OBS Studio ni tiene relación con el OBS Project.
+El código y el logo se han creado con ayuda de inteligencia artificial.
+Software libre con licencia GPL v2 o posterior (LICENSE.txt), sin garantía de ningún tipo.
+
+----------------------------------------------------------------------
+ENGLISH
+
+Free, lightweight and easy plugins for people starting out in streaming.
+Requires 64-bit Windows and OBS Studio 33 or later. Restart OBS after installing.
+
+  Video looks ......... source or scene > Filters > + > "NeoFX: estilo de vídeo"
+  Chat / React modes .. camera > Filters > + > "NeoFX: modo de escena"
+  Source copy ......... Sources > + > "NeoFX: copia de fuente"
+  Logo transition ..... Scene Transitions > + > "NeoFX: stinger"
+
+Turn the Chat and React modes off before uninstalling.
+NeoFX is an independent project, not affiliated with OBS Studio or the OBS Project.
+Code and logo were created with AI assistance. GPL v2 or later, no warranty.

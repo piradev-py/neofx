@@ -1,0 +1,133 @@
+// Un estilo completo en UN solo pase: 1 muestra de textura, 3 con separación de color, 5 con píxeles.
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 tam;
+uniform float tiempo;
+uniform float contraste;
+uniform float saturacion;
+uniform float3 sombras;
+uniform float3 luces;
+uniform float duotono;
+uniform float3 color_oscuro;
+uniform float3 color_claro;
+uniform float vineta;
+uniform float grano;
+uniform float aberracion;
+uniform float glitch;
+uniform float franjas;
+uniform float salto;
+uniform float vhs;
+uniform float crt;
+uniform float pixel;
+uniform float lente;
+uniform float remolino;
+
+sampler_state muestreo {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float azar(float2 p)
+{
+	float3 q = frac(float3(p.x, p.y, p.x) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return frac((q.x + q.y) * q.z);
+}
+
+float4 PSEstilo(VertData v_in) : TARGET
+{
+	float2 uv = v_in.uv;
+	float2 centro = uv - 0.5;
+	float radio2 = dot(centro, centro);
+	float paso = floor(tiempo * 12.0);
+	float separacion = aberracion;
+	float dentro = 1.0;
+
+	// Amplía el centro y deja fijas las esquinas: nunca quedan bordes vacíos.
+	if (lente > 0.0)
+		uv = 0.5 + centro * (1.0 - lente * (0.5 - radio2));
+	if (remolino > 0.0) {
+		// Gira más cuanto más cerca del centro. Se mide en proporción real para que sea un círculo.
+		float2 p = centro * float2(tam.x / tam.y, 1.0);
+		float cerca = saturate(1.0 - length(p) / max(tam.x / tam.y * 0.5, 0.5));
+		float ang = remolino * cerca * cerca;
+		p = float2(p.x * cos(ang) - p.y * sin(ang), p.x * sin(ang) + p.y * cos(ang));
+		uv = p / float2(tam.x / tam.y, 1.0) + 0.5;
+		uv = 1.0 - abs(1.0 - abs(uv)); // lo que se sale se refleja: sin bordes estirados
+	}
+	if (crt > 0.0) {
+		uv += centro * radio2 * crt * 0.2;
+		float2 borde = abs(uv - 0.5);
+		dentro = step(max(borde.x, borde.y), 0.5);
+	}
+	if (glitch > 0.0) {
+		// Ráfagas breves: la imagen está limpia la mayor parte del tiempo.
+		float rafaga = step(0.8, azar(float2(floor(tiempo * 2.0), 7.0)));
+		float fila = floor(uv.y * franjas);
+		float salta = rafaga * step(1.0 - glitch * 0.5, azar(float2(fila, paso)));
+		uv.x += salta * (azar(float2(fila + 50.0, paso)) - 0.5) * salto;
+		separacion += salta * glitch * 12.0;
+	}
+	if (vhs > 0.0) {
+		float linea = floor(uv.y * 240.0);
+		float banda = smoothstep(0.92, 1.0, frac(uv.y + tiempo * 0.125));
+		uv.x += (azar(float2(linea, paso)) - 0.5) * (0.003 + banda * 0.04) * vhs;
+		separacion += vhs * 3.0;
+	}
+	if (pixel > 1.0)
+		uv = (floor(uv * tam / pixel) + 0.5) * pixel / tam;
+
+	float4 c = image.SampleLevel(muestreo, uv, 0.0);
+	if (pixel > 1.0) {
+		// Media del bloque: con un solo punto, los detalles finos parpadean al moverse.
+		float2 m = pixel * 0.25 / tam;
+		float2 n = float2(m.x, -m.y);
+		c = (image.SampleLevel(muestreo, uv - m, 0.0) + image.SampleLevel(muestreo, uv + m, 0.0) +
+		     image.SampleLevel(muestreo, uv - n, 0.0) + image.SampleLevel(muestreo, uv + n, 0.0)) * 0.25;
+	}
+	if (separacion > 0.0) {
+		float2 d = float2(separacion / 1920.0, 0.0);
+		float4 r = image.SampleLevel(muestreo, uv + d, 0.0);
+		float4 b = image.SampleLevel(muestreo, uv - d, 0.0);
+		c = float4(r.r, c.g, b.b, max(c.a, max(r.a, b.a)));
+	}
+
+	float3 rgb = saturate(c.rgb / max(c.a, 0.0001));
+	rgb = lerp(rgb, rgb * rgb * (3.0 - 2.0 * rgb), contraste);
+	float luz = dot(rgb, float3(0.2126, 0.7152, 0.0722));
+	rgb = lerp(float3(luz, luz, luz), rgb, 1.0 + saturacion);
+	rgb += lerp(sombras, luces, luz);
+	rgb = lerp(rgb, lerp(color_oscuro, color_claro, luz), saturate(duotono * 1.5));
+
+	if (crt > 0.0)
+		rgb *= 1.0 - crt * 0.35 * (0.5 + 0.5 * cos(uv.y * tam.y * 2.0943951));
+	if (grano + vhs > 0.0)
+		rgb += (azar(v_in.uv * tam + paso * 7.0) - 0.5) * (grano * 0.4 + vhs * 0.1);
+	rgb *= 1.0 - vineta * smoothstep(0.1, 0.55, radio2 * 1.1);
+
+	float alfa = c.a * dentro;
+	return float4(saturate(rgb) * alfa, alfa);
+}
+
+technique Draw
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSEstilo(v_in);
+	}
+}

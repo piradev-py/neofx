@@ -1,0 +1,154 @@
+// Fondo de los modos de escena. La textura ya viene reducida: cada bloque son 4x4 puntos.
+uniform float4x4 ViewProj;
+uniform texture2d image;
+uniform float2 puntos;
+uniform float grosor;
+uniform float sombra;
+uniform float trazo;
+uniform float opacidad;
+uniform float4 color1;
+uniform float4 color2;
+
+sampler_state muestreo {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+// Cuatro lecturas en los cruces de 2x2 puntos dan la media exacta del bloque.
+float4 PSPixelado(VertData v_in) : TARGET
+{
+	float2 uv = (floor(v_in.uv * puntos / 4.0) * 4.0 + 2.0) / puntos;
+	float2 m = 1.0 / puntos;
+	float2 n = float2(m.x, -m.y);
+	float3 c = image.SampleLevel(muestreo, uv - m, 0.0).rgb + image.SampleLevel(muestreo, uv + m, 0.0).rgb +
+		   image.SampleLevel(muestreo, uv - n, 0.0).rgb + image.SampleLevel(muestreo, uv + n, 0.0).rgb;
+	return float4(c * 0.25, opacidad);
+}
+
+float4 PSColores(VertData v_in) : TARGET
+{
+	return float4(lerp(color1.rgb, color2.rgb, v_in.uv.y), opacidad);
+}
+
+// Lugar de un punto en el borde, de 0 a 1: dos trazos salen de arriba a la izquierda y se juntan en la esquina contraria.
+float recorrido(float2 p, float2 medio)
+{
+	float2 q = clamp(p + medio, 0.0, medio * 2.0);
+	float2 lado = medio * 2.0;
+	float2 hueco = medio - abs(p);
+	float s;
+	if (hueco.y < hueco.x)
+		s = p.y < 0.0 ? q.x : q.x + lado.y;
+	else
+		s = p.x > 0.0 ? lado.x + q.y : q.y;
+	// Arriba y derecha forman un trazo; izquierda y abajo, el otro.
+	return s / (lado.x + lado.y);
+}
+
+// Marco de bordes suaves con sombra. Va hueco: mientras la captura se funde, se vería el relleno a través de ella.
+float4 PSMarco(VertData v_in) : TARGET
+{
+	float2 q = abs((v_in.uv - 0.5) * puntos) - (puntos * 0.5 - sombra - grosor);
+	float fuera = saturate(max(q.x, q.y) + 1.5); // entra 1 px bajo la captura para no dejar rendija
+	float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - grosor;
+	float dibujado = saturate((trazo * 1.02 - recorrido((v_in.uv - 0.5) * puntos, puntos * 0.5 - sombra)) / 0.02);
+	float marco = saturate(0.5 - dist) * dibujado;
+	float s = 1.0 - saturate(dist / sombra);
+	float alfa = lerp(s * s * 0.6 * trazo, 1.0, marco);
+	return float4(color1.rgb * marco / max(alfa, 0.0001), alfa * fuera * opacidad);
+}
+
+// Ensancha y suaviza la silueta: tres anillos de ocho lecturas. `puntos` es el radio.
+float4 PSDesenfocar(VertData v_in) : TARGET
+{
+	float a = image.SampleLevel(muestreo, v_in.uv, 0.0).a;
+	for (int i = 0; i < 8; i++) {
+		float ang = float(i) * 0.78539816;
+		float2 d = float2(cos(ang), sin(ang)) * puntos;
+		a += image.SampleLevel(muestreo, v_in.uv + d * 0.33, 0.0).a;
+		a += image.SampleLevel(muestreo, v_in.uv + d * 0.66, 0.0).a * 0.8;
+		a += image.SampleLevel(muestreo, v_in.uv + d, 0.0).a * 0.5;
+	}
+	a /= 19.4;
+	return float4(a, a, a, a);
+}
+
+float4 PSSombra(VertData v_in) : TARGET
+{
+	float a = saturate(image.SampleLevel(muestreo, v_in.uv, 0.0).a * 2.1); // en el borde recto la media es 0,5: ahí iguala a la sombra del marco
+	return float4(0.0, 0.0, 0.0, a * 0.6 * opacidad);
+}
+
+technique Desenfocar
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSDesenfocar(v_in);
+	}
+}
+
+technique Sombra
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSSombra(v_in);
+	}
+}
+
+// Alfa premultiplicado.
+float4 PSCopia(VertData v_in) : TARGET
+{
+	return image.SampleLevel(muestreo, v_in.uv, 0.0) * opacidad;
+}
+
+technique Copia
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSCopia(v_in);
+	}
+}
+
+technique Marco
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSMarco(v_in);
+	}
+}
+
+technique Pixelado
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSPixelado(v_in);
+	}
+}
+
+technique Colores
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSColores(v_in);
+	}
+}

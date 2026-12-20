@@ -1,0 +1,12 @@
+# Herramientas, compilados e instaladores (se generan)
+.herramientas/
+dist/
+# Material de los vídeos, notas de trabajo y borradores que no forman parte del proyecto
+guia/
+marca-canal/
+reserva/
+PLAN.md
+*.mp3
+logo/*.svg
+logo/propuestas.*
+logo/generar.pl

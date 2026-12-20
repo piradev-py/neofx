@@ -1,0 +1,220 @@
+// Stinger: una técnica por animación, en un solo pase. Siempre tres etapas:
+// `entrada` de 0 a 1 tapa la escena 1; con las dos en reposo la pantalla está cubierta; `salida` de 0 a 1
+// descubre la escena 2. Las distancias se miden en altos de pantalla.
+uniform float4x4 ViewProj;
+uniform texture2d image; // logo y texto ya compuestos, con alfa premultiplicado
+uniform texture2d mapa;  // Fluido y Pintura: cuándo llega la forma a cada punto, calculado en pequeño
+uniform float2 tam;
+uniform float2 cartel;   // tamaño del logo y el texto en este fotograma; 0 = no se ve
+uniform float entrada;
+uniform float salida;
+uniform float estela;    // ancho del desenfoque de los bordes, según la velocidad
+uniform float silueta;   // 1 = el logo es una silueta del color de la banda; 0 = el logo tal cual
+uniform float4 fondo;
+uniform float4 banda;
+uniform float4 filo;
+
+sampler_state muestreo {
+	Filter   = Linear;
+	AddressU = Clamp;
+	AddressV = Clamp;
+};
+
+struct VertData {
+	float4 pos : POSITION;
+	float2 uv  : TEXCOORD0;
+};
+
+VertData VSDefault(VertData v_in)
+{
+	VertData v_out;
+	v_out.pos = mul(float4(v_in.pos.xyz, 1.0), ViewProj);
+	v_out.uv = v_in.uv;
+	return v_out;
+}
+
+float suave(float x)
+{
+	x = saturate(x);
+	return x * x * (3.0 - 2.0 * x);
+}
+
+// 1 donde d > 0. El borde mide un píxel en reposo y se ensancha con la velocidad, como una estela.
+float dentro(float d)
+{
+	return saturate(d / max(estela, 1.0 / tam.y) + 0.5);
+}
+
+// `b` y `l` dicen cuánto hay de banda y de filo en este punto; el resto es fondo.
+float4 pintar(float2 uv, float cubierto, float b, float l, float tono)
+{
+	float3 c = lerp(lerp(fondo.rgb * tono, banda.rgb, saturate(b)), filo.rgb, saturate(l));
+	if (cartel.x > 0.0) {
+		float2 p = (uv - 0.5) * tam / cartel + 0.5;
+		float2 fuera = abs(p - 0.5);
+		float4 logo = image.SampleLevel(muestreo, p, 0.0) * step(max(fuera.x, fuera.y), 0.5);
+		logo.rgb = lerp(logo.rgb, banda.rgb * logo.a, silueta);
+		c = logo.rgb + c * (1.0 - logo.a);
+	}
+	return float4(c, saturate(cubierto));
+}
+
+// El frente de la forma está en `f` y avanza hacia donde crece `k`: fondo, banda de 0,16 y filo de 0,07.
+float4 tapar(float2 uv, float k, float f, float tono)
+{
+	return pintar(uv, dentro(f + 0.23 - k), dentro(k - f), dentro(k - f - 0.16), tono);
+}
+
+// Lo mismo al retirarse: primero se va el fondo, detrás la banda y al final el filo.
+float4 destapar(float2 uv, float k, float g, float tono)
+{
+	return pintar(uv, dentro(k - g + 0.23), dentro(g - k), dentro(g - 0.16 - k), tono);
+}
+
+// Recorre `k` de 0 a `largo`: al entrar tapa y al salir destapa en el mismo sentido.
+float4 cruzar(float2 uv, float k, float largo, float e, float s, float tono)
+{
+	if (salida <= 0.0)
+		return tapar(uv, k, lerp(-0.25, largo + 0.02, suave(e)), tono);
+	return destapar(uv, k, lerp(-0.02, largo + 0.25, suave(s)), tono);
+}
+
+float4 PSDiagonal(VertData v_in) : TARGET
+{
+	float a = tam.x / tam.y;
+	return cruzar(v_in.uv, v_in.uv.x * a + (1.0 - v_in.uv.y) * 0.69, a + 0.69, entrada, salida, 1.0);
+}
+
+float4 PSLateral(VertData v_in) : TARGET
+{
+	float a = tam.x / tam.y;
+	return cruzar(v_in.uv, v_in.uv.x * a, a, entrada, salida, 1.0);
+}
+
+float4 PSVertical(VertData v_in) : TARGET
+{
+	return cruzar(v_in.uv, v_in.uv.y, 1.0, entrada, salida, 1.0);
+}
+
+// Diez tiras que caen una tras otra.
+float4 PSCortina(VertData v_in) : TARGET
+{
+	float tira = min(floor(v_in.uv.x * 10.0), 9.0);
+	float retraso = tira / 9.0 * 0.45;
+	return cruzar(v_in.uv, v_in.uv.y, 1.0, (entrada - retraso) / 0.55, (salida - retraso) / 0.55,
+		      1.0 - 0.12 * fmod(tira, 2.0));
+}
+
+// Dos paneles que se cierran en el centro y vuelven a abrirse.
+float4 PSPuertas(VertData v_in) : TARGET
+{
+	float medio = tam.x / tam.y * 0.5;
+	float k = medio - abs(v_in.uv.x - 0.5) * medio * 2.0;
+	float cerrado = suave(entrada);
+	if (salida > 0.0)
+		cerrado = 1.0 - suave(salida);
+	return tapar(v_in.uv, k, lerp(-0.25, medio + 0.02, cerrado), 1.0);
+}
+
+float4 PSCirculo(VertData v_in) : TARGET
+{
+	float2 lado = float2(tam.x / tam.y, 1.0);
+	return cruzar(v_in.uv, length((v_in.uv - 0.5) * lado), length(lado) * 0.5, entrada, salida, 1.0);
+}
+
+// Barre de abajo arriba; la banda y el filo ondulan cada uno a su ritmo.
+float4 PSOla(VertData v_in) : TARGET
+{
+	float x = v_in.uv.x * tam.x / tam.y;
+	float paso = (entrada + salida) * 3.0;
+	float k = 1.0 - v_in.uv.y + 0.05 + sin(x * 5.0 + paso) * 0.05;
+	return cruzar(v_in.uv, k, 1.1, entrada, salida, 1.0);
+}
+
+float azar(float2 p)
+{
+	float3 q = frac(float3(p.x, p.y, p.x) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return frac((q.x + q.y) * q.z);
+}
+
+float ruido(float2 p)
+{
+	float2 i = floor(p);
+	float2 f = frac(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return lerp(lerp(azar(i), azar(i + float2(1.0, 0.0)), f.x),
+		    lerp(azar(i + float2(0.0, 1.0)), azar(i + float2(1.0, 1.0)), f.x), f.y);
+}
+
+// Un frente que avanza deformado por un ruido que a su vez se retuerce: parece un líquido.
+float4 PSMapaFluido(VertData v_in) : TARGET
+{
+	float a = tam.x / tam.y;
+	float2 p = float2(v_in.uv.x * a, v_in.uv.y);
+	float paso = (entrada + salida) * 0.7;
+	float2 giro = float2(ruido(p * 2.0 + paso), ruido(p * 2.0 + 7.3 - paso));
+	float k = p.x * 0.75 + ruido(p * 2.2 + giro * 2.2) * 0.9;
+	return float4(k, k, k, 1.0);
+}
+
+float4 PSFluido(VertData v_in) : TARGET
+{
+	float k = mapa.SampleLevel(muestreo, v_in.uv, 0.0).r;
+	return cruzar(v_in.uv, k, tam.x / tam.y * 0.75 + 0.9, entrada, salida, 1.0);
+}
+
+// Cada celda tiene una mancha con su sitio y su momento; `k` es cuándo llega la pintura a cada punto.
+float4 PSMapaPintura(VertData v_in) : TARGET
+{
+	float lado = 0.5;
+	float k = 1.4; // lo que siga sin pintar se llena al final: garantiza la pantalla tapada
+	float2 p = float2(v_in.uv.x * tam.x / tam.y, v_in.uv.y) / lado;
+	float2 celda = floor(p);
+	float borde = 1.0 + (ruido(p * 5.0) - 0.5) * 0.45; // contorno irregular
+	// Dos filas hacia arriba, porque lo que escurre llega más lejos.
+	for (int y = -2; y <= 1; y++) {
+		for (int x = -1; x <= 1; x++) {
+			float2 c = celda + float2(float(x), float(y));
+			float2 centro = c + 0.2 + 0.6 * float2(azar(c + 3.0), azar(c + 11.0));
+			float2 d = p - centro;
+			if (d.y > 0.0)
+				d.y *= 0.6; // se escurre hacia abajo
+			k = min(k, azar(c + 27.0) * 1.1 + length(d) * lado * borde * 1.5);
+		}
+	}
+	return float4(k, k, k, 1.0);
+}
+
+float4 PSPintura(VertData v_in) : TARGET
+{
+	return cruzar(v_in.uv, mapa.SampleLevel(muestreo, v_in.uv, 0.0).r, 1.4, entrada, salida, 1.0);
+}
+
+// Bloques sueltos que saltan de filo a banda y a fondo, y un logo que se descoloca al entrar y al salir.
+float4 PSGlitch(VertData v_in) : TARGET
+{
+	float fila = floor(v_in.uv.y * 27.0);
+	fila = floor(fila / (1.0 + floor(azar(float2(floor(fila / 3.0), 5.0)) * 3.0))) + floor(fila / 3.0) * 31.0;
+	float ancho = 1.5 + 7.0 * azar(float2(fila, 2.0));
+	float columna = floor(v_in.uv.x * ancho + azar(float2(fila, 9.0)) * 4.0);
+	float k = azar(float2(fila, columna));
+	float momento = floor((entrada * (1.0 - silueta) + salida) * 12.0);
+	float2 uv = v_in.uv;
+	uv.x += (azar(float2(fila, momento + 40.0)) - 0.5) * 0.25 * saturate(silueta + salida * 2.0);
+	return cruzar(uv, k, 1.0, entrada, salida, 1.0);
+}
+
+technique Diagonal { pass { vertex_shader = VSDefault(v_in); pixel_shader = PSDiagonal(v_in); } }
+technique Lateral  { pass { vertex_shader = VSDefault(v_in); pixel_shader = PSLateral(v_in); } }
+technique Vertical { pass { vertex_shader = VSDefault(v_in); pixel_shader = PSVertical(v_in); } }
+technique Cortina  { pass { vertex_shader = VSDefault(v_in); pixel_shader = PSCortina(v_in); } }
+technique Puertas  { pass { vertex_shader = VSDefault(v_in); pixel_shader = PSPuertas(v_in); } }
+technique Circulo  { pass { vertex_shader = VSDefault(v_in); pixel_shader = PSCirculo(v_in); } }
+technique Ola      { pass { vertex_shader = VSDefault(v_in); pixel_shader = PSOla(v_in); } }
+technique Fluido   { pass { vertex_shader = VSDefault(v_in); pixel_shader = PSFluido(v_in); } }
+technique Pintura  { pass { vertex_shader = VSDefault(v_in); pixel_shader = PSPintura(v_in); } }
+technique Glitch   { pass { vertex_shader = VSDefault(v_in); pixel_shader = PSGlitch(v_in); } }
+
+technique MapaFluido  { pass { vertex_shader = VSDefault(v_in); pixel_shader = PSMapaFluido(v_in); } }
+technique MapaPintura { pass { vertex_shader = VSDefault(v_in); pixel_shader = PSMapaPintura(v_in); } }

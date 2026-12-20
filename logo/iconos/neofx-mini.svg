@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="NeoFX">
+<!-- Version simplificada para 32 px o menos: sin cinta, con sus colores en el marco. -->
+<defs><linearGradient id="m" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#3FD0FF"/><stop offset=".38" stop-color="#7A2BFF"/><stop offset="1" stop-color="#FF5CF0"/></linearGradient></defs>
+<g transform="translate(0 23) skewY(-10)">
+<rect x="10" y="10" width="236" height="236" rx="60" fill="url(#m)"/>
+<rect x="40" y="40" width="176" height="176" rx="34" fill="#0D0618"/>
+</g>
+<path fill="#fff" stroke="#fff" stroke-width="16" stroke-linejoin="round" d="M98 82v92l78-46Z"/>
+</svg>

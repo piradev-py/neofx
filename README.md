@@ -69,7 +69,7 @@ Barridos, cortina, puertas, círculo, ola, fluido, pintura y glitch.
 
 ## 🚀 Instálalo en 3 pasos
 
-| | |
+| Paso | Qué hacer |
 |:-:|---|
 | **1** | [**Descarga el instalador**](https://github.com/piradev-py/neofx/releases/latest) (`NeoFX-…-instalador.exe`, en *Assets*). |
 | **2** | **Cierra OBS** y abre el instalador. Puedes elegir qué plugins quieres. |

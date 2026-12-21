@@ -116,6 +116,27 @@ Medio minuto cada uno. Pulsa la imagen y se abre en YouTube.
 
 <br>
 
+## 📝 Novedades
+
+### 0.9.1
+
+- 🆕 **Modo Mover**: cambia tu cámara (o cualquier fuente) de sitio con una animación y la deja allí, sin fondo ni marco. Perfecto si en cada juego la cámara tapa algo distinto.
+- 🆕 **Fuente vinculada en Mover**: elige otra fuente (por ejemplo, el marco de tu cámara) y se moverá junto a ella.
+- ✨ **Cada escena recuerda su colocación**: con *Guardar esta posición*, Charlar, Reaccionar y Mover guardan una posición distinta en cada escena (por ejemplo, una para Game y otra para LOL).
+- ✨ **Animaciones más naturales**: los movimientos salen rápidos y frenan suavemente al llegar.
+- 🔔 **Aviso de versión nueva**: al abrir OBS, NeoFX te avisa una vez cuando hay una actualización.
+
+<details>
+<summary><b>Versiones anteriores</b></summary>
+
+### 0.9.0
+
+- 🎉 Primera versión: 13 estilos de vídeo, modos Charlar y Reaccionar, copia de fuente y creador de stingers con tu logo.
+
+</details>
+
+<br>
+
 ## ❓ Preguntas frecuentes
 
 <details>

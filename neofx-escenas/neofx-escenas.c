@@ -588,7 +588,7 @@ static void colocar_capas(struct modo_escena *m, obs_source_t *escena)
 		obs_sceneitem_set_order(telon, OBS_ORDER_MOVE_TOP); /* así no cuenta en las posiciones */
 	if (camara) {
 		int capa = obs_sceneitem_get_order_position(camara);
-		if (frente && frente != captura && obs_sceneitem_get_order_position(frente) < capa)
+		if (m->modo != MOVER && frente && frente != captura && obs_sceneitem_get_order_position(frente) < capa)
 			obs_sceneitem_set_order_position(frente, capa);
 		capa = obs_sceneitem_get_order_position(camara);
 		const int capa_captura = captura ? obs_sceneitem_get_order_position(captura) : 0;
@@ -797,9 +797,8 @@ static bool activar(struct modo_escena *m, obs_source_t *webcam)
 	obs_sceneitem_t *captura = m->modo == REACCIONAR ? item_por_fuente(escena, m->captura) : NULL;
 	struct pieza *p_camara = anotar_pieza(m, camara);
 	struct pieza *p_captura = captura ? anotar_pieza(m, captura) : NULL;
-	obs_sceneitem_t *frente = m->modo != MOVER ? item_por_fuente(escena, m->frente) : NULL;
-	if (frente)
-		anotar_pieza(m, frente);
+	obs_sceneitem_t *frente = item_por_fuente(escena, m->frente);
+	struct pieza *p_frente = frente ? anotar_pieza(m, frente) : NULL;
 
 	/* Por defecto cada fuente va a su sitio A; el modo cambia solo las suyas. */
 	const float W = (float)obs_source_get_width(escena), H = (float)obs_source_get_height(escena);
@@ -812,6 +811,8 @@ static bool activar(struct modo_escena *m, obs_source_t *webcam)
 	} else if (p_camara && m->modo == MOVER) {
 		/* Sin posición guardada, al lado contrario: el sitio de verdad se elige con Guardar. */
 		p_camara->a.centro.x = W - p_camara->caja_a.centro.x;
+		if (p_frente) /* la vinculada se desplaza lo mismo, para que sigan juntas */
+			p_frente->a.centro.x += p_camara->a.centro.x - p_camara->caja_a.centro.x;
 	} else if (p_camara) {
 		/* La cámara se queda en el lado en el que ya estaba, con la base alineada a la captura. */
 		const bool derecha = p_camara->caja_a.centro.x >= W * 0.5f;
@@ -1243,7 +1244,8 @@ static bool al_cambiar_modo(obs_properties_t *props, obs_property_t *p, obs_data
 	obs_property_set_visible(obs_properties_get(props, "grosor"), marco);
 	const bool mover = strcmp(obs_data_get_string(ajustes, "modo"), MODOS[MOVER].id) == 0;
 	obs_property_set_visible(obs_properties_get(props, "pixelado"), !colores && !mover);
-	obs_property_set_visible(obs_properties_get(props, "frente"), !mover);
+	obs_property_set_description(obs_properties_get(props, "frente"), mover ? "Fuente que se mueve con esta"
+										     : "Fuente que pasa al frente con la cámara");
 	obs_property_set_visible(obs_properties_get(props, "temporal"), !mover);
 	obs_property_set_visible(obs_properties_get(props, "color1"), colores);
 	obs_property_set_visible(obs_properties_get(props, "color2"), colores);

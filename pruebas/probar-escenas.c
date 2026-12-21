@@ -964,7 +964,8 @@ int main(int argc, char **argv)
 	fotogramas(3);
 
 	/* Mover: solo la camara cambia de sitio, sin fondo, con una curva que frena al final. */
-	crear_filtro("F mover", "mover", false);
+	crear_filtro("F mover", "mover", true); /* con el chat vinculado */
+	const int capa_chat = capa("chat");
 	const struct vec4 cam_a = rect("webcam"), chat_a = rect("chat"), captura_a = rect("captura");
 	const struct vec2 c_a = centro("webcam");
 	const float destino_x = CX - c_a.x;
@@ -985,9 +986,9 @@ int main(int argc, char **argv)
 	comprobar(fabsf(c_b.x - destino_x) < 1.0f && fabsf(c_b.y - c_a.y) < 1.0f && cerca(rect("webcam"), rect("webcam").x, rect("webcam").y, cam_a.z, cam_a.w),
 		  "Mover: sin posicion guardada, al lado contrario");
 	comprobar(!hay_telon(), "Mover: sin fondo pixelado");
-	comprobar(cerca(rect("chat"), chat_a.x, chat_a.y, chat_a.z, chat_a.w) &&
-			  cerca(rect("captura"), captura_a.x, captura_a.y, captura_a.z, captura_a.w),
-		  "Mover: lo demas no se mueve");
+	comprobar(cerca(rect("chat"), chat_a.x + c_b.x - c_a.x, chat_a.y, chat_a.z, chat_a.w) && capa("chat") == capa_chat,
+		  "Mover: la fuente vinculada se mueve lo mismo, sin cambiar de capa");
+	comprobar(cerca(rect("captura"), captura_a.x, captura_a.y, captura_a.z, captura_a.w), "Mover: lo demas no se mueve");
 	vec2_set(&pos, 900, 300);
 	obs_sceneitem_set_pos(item("webcam"), &pos);
 	const struct vec4 cam_mover = rect("webcam");

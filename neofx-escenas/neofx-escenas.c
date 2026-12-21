@@ -16,7 +16,7 @@
 OBS_DECLARE_MODULE()
 
 #define ID_MODO "neofx_modo"
-#define DURACION 0.5f
+#define DURACION 0.8f
 #define DIBUJAR_MARCO 0.45f /* cuando la captura ya ha llegado */
 #define RECOGER_MARCO 0.2f  /* mientras se va */
 #define MARGEN 0.03f /* del alto de la pantalla, alrededor de la captura y la cámara al reaccionar */
@@ -926,9 +926,9 @@ static void restaurar(struct modo_escena *m)
 static void animar(struct modo_escena *m, float segundos)
 {
 	m->t = fminf(m->t + segundos / DURACION, 1.0f);
-	/* Sale rápida y frena al llegar (ease-out de grado 4). */
+	/* Sale rápida y frena al llegar (ease-out de grado 3: más suave que el de grado 4). */
 	const float u = 1.0f - m->t;
-	const float t = 1.0f - u * u * u * u;
+	const float t = 1.0f - u * u * u;
 	struct telon *telon = datos_telon(m);
 	if (telon)
 		telon->opacidad = mezclar(m->opacidad_de, m->opacidad_a, t);

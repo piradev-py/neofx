@@ -25,6 +25,7 @@ OBS_DECLARE_MODULE()
 #define MAX_ORDEN 256
 #define ESPERA_CARGA 10.0f
 #define LARGO_UUID 40
+#define MAX_ESCENAS_PROPIAS 16
 
 /* De obs-frontend-api.h */
 typedef void (*al_guardar_coleccion)(obs_data_t *datos, bool guardando, void *param);
@@ -59,6 +60,13 @@ struct guardada {
 	int64_t id;
 	struct caja caja;
 	bool visible;
+};
+
+/* Las de una escena: cada escena (Game, LOL...) recuerda su propia colocación. */
+struct propias {
+	char escena[LARGO_UUID];
+	size_t n;
+	struct guardada g[MAX_PIEZAS];
 };
 
 static bool tam_fuente(obs_sceneitem_t *item, struct vec2 *tam)
@@ -196,10 +204,9 @@ struct modo_escena {
 	struct caja vuelo;
 	float copia_de, copia_a;
 
-	/* posiciones B colocadas a mano, por modo */
-	struct guardada propias[N_MODOS][MAX_PIEZAS];
-	size_t n_propias[N_MODOS];
-	char escena_propias[N_MODOS][LARGO_UUID];
+	/* posiciones B colocadas a mano, por modo y escena */
+	struct propias propias[N_MODOS][MAX_ESCENAS_PROPIAS];
+	size_t n_escenas[N_MODOS];
 
 	/* avisos de la interfaz */
 	volatile LONG recolocar, guardar, original;
@@ -214,6 +221,31 @@ struct modo_escena {
 static void copiar(char *destino, const char *origen)
 {
 	snprintf(destino, LARGO_UUID, "%s", origen ? origen : "");
+}
+
+/* Las posiciones propias de una escena en un modo; con `crear`, hace sitio si no las hay. */
+static struct propias *buscar_propias(struct modo_escena *m, enum modo modo, const char *escena, bool crear)
+{
+	for (size_t i = 0; i < m->n_escenas[modo]; i++)
+		if (strcmp(m->propias[modo][i].escena, escena) == 0)
+			return &m->propias[modo][i];
+	if (!crear)
+		return NULL;
+	/* shortcut: con más de 16 escenas se pisa la última, sube MAX_ESCENAS_PROPIAS si alguien las usa. */
+	if (m->n_escenas[modo] < MAX_ESCENAS_PROPIAS)
+		m->n_escenas[modo]++;
+	struct propias *p = &m->propias[modo][m->n_escenas[modo] - 1];
+	copiar(p->escena, escena);
+	p->n = 0;
+	return p;
+}
+
+/* Olvida las de una escena: vuelve a las posiciones por defecto. */
+static void borrar_propias(struct modo_escena *m, enum modo modo, const char *escena)
+{
+	struct propias *p = buscar_propias(m, modo, escena, false);
+	if (p)
+		*p = m->propias[modo][--m->n_escenas[modo]];
 }
 
 /* ---------- Guardar y recuperar el estado ---------- */
@@ -276,24 +308,30 @@ static void publicar(struct modo_escena *m)
 	obs_data_array_release(lista);
 
 	for (int k = 0; k < N_MODOS; k++) {
-		if (!m->n_propias[k])
-			continue;
-		obs_data_t *propia = obs_data_create();
-		obs_data_set_string(propia, "escena", m->escena_propias[k]);
-		lista = obs_data_array_create();
-		for (size_t i = 0; i < m->n_propias[k]; i++) {
-			const struct guardada *g = &m->propias[k][i];
-			obs_data_t *d = obs_data_create();
-			obs_data_set_int(d, "id", g->id);
-			caja_a_datos(d, &g->caja);
-			obs_data_set_bool(d, "visible", g->visible);
-			obs_data_array_push_back(lista, d);
-			obs_data_release(d);
+		obs_data_array_t *escenas = obs_data_array_create();
+		for (size_t e = 0; e < m->n_escenas[k]; e++) {
+			const struct propias *pr = &m->propias[k][e];
+			obs_data_t *propia = obs_data_create();
+			obs_data_set_string(propia, "escena", pr->escena);
+			lista = obs_data_array_create();
+			for (size_t i = 0; i < pr->n; i++) {
+				const struct guardada *g = &pr->g[i];
+				obs_data_t *d = obs_data_create();
+				obs_data_set_int(d, "id", g->id);
+				caja_a_datos(d, &g->caja);
+				obs_data_set_bool(d, "visible", g->visible);
+				obs_data_array_push_back(lista, d);
+				obs_data_release(d);
+			}
+			obs_data_set_array(propia, "piezas", lista);
+			obs_data_array_release(lista);
+			obs_data_array_push_back(escenas, propia);
+			obs_data_release(propia);
 		}
-		obs_data_set_array(propia, "piezas", lista);
-		obs_data_array_release(lista);
-		obs_data_set_obj(foto, MODOS[k].id, propia);
-		obs_data_release(propia);
+		char clave[64];
+		snprintf(clave, sizeof(clave), "%s_escenas", MODOS[k].id);
+		obs_data_set_array(foto, clave, escenas);
+		obs_data_array_release(escenas);
 	}
 
 	AcquireSRWLockExclusive(&cerrojo);
@@ -301,6 +339,25 @@ static void publicar(struct modo_escena *m)
 	m->foto = foto;
 	ReleaseSRWLockExclusive(&cerrojo);
 	obs_data_release(vieja);
+}
+
+static void recuperar_propias(struct modo_escena *m, int modo, obs_data_t *propia)
+{
+	const char *escena = obs_data_get_string(propia, "escena");
+	obs_data_array_t *lista = obs_data_get_array(propia, "piezas");
+	if (*escena && obs_data_array_count(lista)) {
+		struct propias *pr = buscar_propias(m, (enum modo)modo, escena, true);
+		pr->n = 0;
+		for (size_t i = 0; i < obs_data_array_count(lista) && pr->n < MAX_PIEZAS; i++) {
+			struct guardada *g = &pr->g[pr->n++];
+			obs_data_t *d = obs_data_array_item(lista, i);
+			g->id = obs_data_get_int(d, "id");
+			datos_a_caja(d, &g->caja);
+			g->visible = obs_data_get_bool(d, "visible");
+			obs_data_release(d);
+		}
+	}
+	obs_data_array_release(lista);
 }
 
 static void recuperar(struct modo_escena *m, obs_data_t *foto)
@@ -341,21 +398,23 @@ static void recuperar(struct modo_escena *m, obs_data_t *foto)
 	obs_data_array_release(lista);
 
 	for (int k = 0; k < N_MODOS; k++) {
-		obs_data_t *propia = obs_data_get_obj(foto, MODOS[k].id);
-		if (!propia)
-			continue;
-		copiar(m->escena_propias[k], obs_data_get_string(propia, "escena"));
-		lista = obs_data_get_array(propia, "piezas");
-		for (size_t i = 0; i < obs_data_array_count(lista) && m->n_propias[k] < MAX_PIEZAS; i++) {
-			struct guardada *g = &m->propias[k][m->n_propias[k]++];
-			obs_data_t *d = obs_data_array_item(lista, i);
-			g->id = obs_data_get_int(d, "id");
-			datos_a_caja(d, &g->caja);
-			g->visible = obs_data_get_bool(d, "visible");
-			obs_data_release(d);
+		char clave[64];
+		snprintf(clave, sizeof(clave), "%s_escenas", MODOS[k].id);
+		obs_data_array_t *escenas = obs_data_get_array(foto, clave);
+		if (escenas) {
+			for (size_t e = 0; e < obs_data_array_count(escenas); e++) {
+				obs_data_t *propia = obs_data_array_item(escenas, e);
+				recuperar_propias(m, k, propia);
+				obs_data_release(propia);
+			}
+			obs_data_array_release(escenas);
+		} else {
+			/* Hasta la 0.9.0 había una sola escena por modo. */
+			obs_data_t *propia = obs_data_get_obj(foto, MODOS[k].id);
+			if (propia)
+				recuperar_propias(m, k, propia);
+			obs_data_release(propia);
 		}
-		obs_data_array_release(lista);
-		obs_data_release(propia);
 	}
 }
 
@@ -775,12 +834,12 @@ static bool activar(struct modo_escena *m, obs_source_t *webcam)
 	if (m->viajera != antes)
 		m->en_vuelo = m->posada = false;
 
-	const bool propias = strcmp(m->escena_propias[m->modo], m->escena) == 0;
+	const struct propias *propias = buscar_propias(m, m->modo, m->escena, false);
 	for (size_t i = 0; i < m->n; i++) {
 		struct pieza *p = &m->piezas[i];
 		bool visible = p->visible_a;
-		for (size_t k = 0; propias && k < m->n_propias[m->modo]; k++) {
-			const struct guardada *g = &m->propias[m->modo][k];
+		for (size_t k = 0; propias && k < propias->n; k++) {
+			const struct guardada *g = &propias->g[k];
 			if (g->id != p->id)
 				continue;
 			vec2_set(&p->a.centro, g->caja.centro.x * W, g->caja.centro.y * H);
@@ -909,9 +968,10 @@ static void guardar_propias(struct modo_escena *m)
 	if (!escena)
 		return;
 	const float W = (float)obs_source_get_width(escena), H = (float)obs_source_get_height(escena);
+	struct propias *pr = buscar_propias(m, m->modo, m->escena, true);
 	size_t n = 0;
 	for (size_t i = 0; i < m->n; i++) {
-		struct guardada *g = &m->propias[m->modo][n];
+		struct guardada *g = &pr->g[n];
 		obs_sceneitem_t *item = item_por_id(escena, m->piezas[i].id);
 		if (item && leer_caja(item, &g->caja)) {
 			g->id = m->piezas[i].id;
@@ -922,8 +982,7 @@ static void guardar_propias(struct modo_escena *m)
 		}
 		obs_sceneitem_release(item);
 	}
-	m->n_propias[m->modo] = n;
-	copiar(m->escena_propias[m->modo], m->escena);
+	pr->n = n;
 	obs_source_release(escena);
 	publicar(m);
 }
@@ -944,7 +1003,7 @@ static void modo_tick(void *datos, float segundos)
 	if (InterlockedExchange(&m->guardar, 0) && m->en_modo && m->fase == QUIETO)
 		guardar_propias(m);
 	if (InterlockedExchange(&m->original, 0)) {
-		m->n_propias[m->modo] = 0;
+		borrar_propias(m, m->modo, m->escena);
 		publicar(m);
 		InterlockedExchange(&m->recolocar, 1);
 	}

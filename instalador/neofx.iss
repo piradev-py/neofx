@@ -1,6 +1,6 @@
 ﻿; Instalador de NeoFX. Se genera con empaquetar.ps1, que antes compila los tres plugins.
 ; Con /DPRUEBA=<carpeta> sale una variante que instala ahi, sin permisos de administrador ni tocar OBS.
-#define Version "0.9.0"
+#define Version "0.9.1"
 #define Salida "..\.herramientas\salida"
 
 [Setup]

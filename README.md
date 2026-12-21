@@ -46,6 +46,8 @@ Eliges uno de la lista y mueves **un solo control** para decidir cuánto se nota
 
 Los enciendes y los apagas con el ojo del filtro, y **todo vuelve a su sitio**. Se acabó crear una escena para cada cosa.
 
+¿Prefieres otra colocación? Muévelo a tu gusto y pulsa **Guardar esta posición**. Cada escena recuerda la suya.
+
 </td>
 </tr>
 <tr>
@@ -131,6 +133,13 @@ Necesitas Windows de 64 bits y OBS Studio 33 o posterior. Está pensado para equ
 <summary><b>En Reaccionar, la cámara queda tapada por el juego</b></summary>
 <br>
 Pon la cámara <b>por encima</b> de la captura del juego en la lista de fuentes de OBS.
+</details>
+
+<details>
+<summary><b>¿Cómo lo actualizo?</b></summary>
+<br>
+Cuando sale una versión nueva, NeoFX te avisa una vez al abrir OBS. Descarga el instalador nuevo, cierra OBS y ejecútalo encima: no hace falta desinstalar y tus ajustes se conservan.<br><br>
+<sub>Para saberlo, al abrir OBS NeoFX consulta en GitHub cuál es la última versión. No envía ningún dato tuyo.</sub>
 </details>
 
 <details>

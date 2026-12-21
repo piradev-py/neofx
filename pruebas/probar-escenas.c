@@ -122,9 +122,11 @@ static bool fotogramas(uint32_t n)
 	return obs_get_total_frames() >= meta;
 }
 
+static const char *nombre_escena = "escena"; /* la que se mira: "escena" (Game) o "lol" */
+
 static obs_source_t *escena_actual(void)
 {
-	return obs_get_source_by_name("escena");
+	return obs_get_source_by_name(nombre_escena);
 }
 
 /* La escena conserva su referencia, así que el puntero sigue vivo durante la prueba. */
@@ -853,8 +855,55 @@ int main(int argc, char **argv)
 	comprobar(cerca(rect("webcam"), 1488.6f, 100, 431.4f, 242.7f) && !obs_sceneitem_visible(item("chat")),
 		  "personalizado: recuerda la posicion y el chat oculto");
 
+	/* Otra escena con la misma camara (como Game y LOL): cada una recuerda su propia colocacion. */
+	encender("F reaccionar", false);
+	esperar_movimiento();
+	esperar_quieto();
+	obs_scene_t *lol = obs_scene_create("lol");
+	for (int k = 0; k < N_FUENTES; k++) {
+		obs_source_t *f = obs_get_source_by_name(NOMBRES[k]);
+		obs_scene_add(lol, f);
+		obs_source_release(f);
+	}
+	obs_set_output_source(0, obs_scene_get_source(lol));
+	nombre_escena = "lol";
+	fotogramas(3);
+	const struct estado A_lol = leer_estado();
+	encender("F reaccionar", true);
+	esperar_movimiento();
+	esperar_quieto();
+	comprobar(obs_sceneitem_visible(item("chat")), "LOL: no usa lo guardado en la otra escena");
+	vec2_set(&pos, 300, 500);
+	obs_sceneitem_set_pos(item("webcam"), &pos);
+	const struct vec4 cam_lol = rect("webcam");
+	comprobar(pulsar("F reaccionar", "guardar"), "LOL: guardar su posicion");
+	encender("F reaccionar", false);
+	esperar_movimiento();
+	esperar_quieto();
+	e = leer_estado();
+	comprobar(mismo_estado(&A_lol, &e), "LOL: al salir vuelve todo");
+	encender("F reaccionar", true);
+	esperar_movimiento();
+	esperar_quieto();
+	comprobar(cerca(rect("webcam"), cam_lol.x, cam_lol.y, cam_lol.z, cam_lol.w), "LOL: recuerda su posicion");
+	encender("F reaccionar", false);
+	esperar_movimiento();
+	esperar_quieto();
+
+	nombre_escena = "escena";
+	obs_source_t *game = escena_actual();
+	obs_set_output_source(0, game);
+	obs_source_release(game);
+	fotogramas(3);
+	encender("F reaccionar", true);
+	esperar_movimiento();
+	esperar_quieto();
+	comprobar(cerca(rect("webcam"), 1488.6f, 100, 431.4f, 242.7f) && !obs_sceneitem_visible(item("chat")),
+		  "Game: sigue recordando la suya");
+
 	/* Cerrar OBS con el modo puesto y volver a abrir. */
 	obs_data_array_t *guardado = obs_save_sources();
+	obs_scene_release(lol);
 	obs_data_t *apartados = obs_data_create();
 	al_guardar(apartados, true, NULL);
 	vaciar();
@@ -878,6 +927,25 @@ int main(int argc, char **argv)
 	esperar_quieto();
 	e = leer_estado();
 	comprobar(mismo_estado(&A, &e), "reapertura: recupera la posicion inicial");
+
+	nombre_escena = "lol";
+	s = escena_actual();
+	obs_set_output_source(0, s);
+	obs_source_release(s);
+	fotogramas(3);
+	encender("F reaccionar", true);
+	esperar_movimiento();
+	esperar_quieto();
+	comprobar(cerca(rect("webcam"), cam_lol.x, cam_lol.y, cam_lol.z, cam_lol.w),
+		  "reapertura: LOL sigue recordando su posicion");
+	encender("F reaccionar", false);
+	esperar_movimiento();
+	esperar_quieto();
+	nombre_escena = "escena";
+	s = escena_actual();
+	obs_set_output_source(0, s);
+	obs_source_release(s);
+	fotogramas(3);
 
 	printf("coste  %-12s %.4f ms\n", "sin modo", medir_escena());
 	medir_modo("F charlar", "Charlar");

@@ -3,6 +3,9 @@
 
 OBS_DECLARE_MODULE()
 
+void aviso_iniciar(void);
+void aviso_terminar(void);
+
 enum {
 	CONTRASTE,
 	SATURACION,
@@ -254,5 +257,11 @@ static struct obs_source_info info_estilos = {
 bool obs_module_load(void)
 {
 	obs_register_source(&info_estilos);
+	aviso_iniciar();
 	return true;
+}
+
+void obs_module_unload(void)
+{
+	aviso_terminar();
 }

@@ -43,6 +43,7 @@ Eliges uno de la lista y mueves **un solo control** para decidir cuánto se nota
 
 **Charlar**: tu cámara se pone grande y el fondo se pixela.
 **Reaccionar**: el juego o la pantalla se pone delante, con marco y sombra.
+**Mover**: solo cambia tu cámara (o cualquier fuente) de sitio. Ideal si cada juego necesita la cámara en otra esquina.
 
 Los enciendes y los apagas con el ojo del filtro, y **todo vuelve a su sitio**. Se acabó crear una escena para cada cosa.
 
@@ -89,7 +90,7 @@ Barridos, cortina, puertas, círculo, ola, fluido, pintura y glitch.
 | Quiero… | Haz esto |
 |---|---|
 | 🎨 Dar estilo a mi cámara | Clic derecho en tu cámara → **Filtros** → **+** → *NeoFX: estilo de vídeo* |
-| 💬 Charlar o reaccionar | Clic derecho en tu cámara → **Filtros** → **+** → *NeoFX: modo de escena* |
+| 💬 Charlar, reaccionar o mover la cámara | Clic derecho en tu cámara → **Filtros** → **+** → *NeoFX: modo de escena* |
 | 🎬 Crear mi stinger | **Transiciones de escena** → **+** → *NeoFX: stinger* |
 | 🪞 Duplicar una fuente con otros filtros | **Fuentes** → **+** → *NeoFX: copia de fuente* |
 

@@ -151,12 +151,13 @@ static struct vec2 encajar(struct vec2 t, float w, float h)
 
 /* ---------- Estado del filtro ---------- */
 
-enum modo { CHARLAR, REACCIONAR, N_MODOS };
+enum modo { CHARLAR, REACCIONAR, MOVER, N_MODOS };
 static const struct {
 	const char *id, *texto, *atajo;
 } MODOS[N_MODOS] = {
 	{"charlar", "Charlar: cámara grande y todo lo de detrás pixelado", "NeoFX: Charlar (activar o desactivar)"},
 	{"reaccionar", "Reaccionar: captura con marco y cámara al lado", "NeoFX: Reaccionar (activar o desactivar)"},
+	{"mover", "Mover: solo cambia la fuente de sitio, sin fondo ni marco", "NeoFX: Mover (activar o desactivar)"},
 };
 
 /* Bloques de 12, 24 y 48 píxeles en una pantalla de 1080. */
@@ -760,7 +761,7 @@ static void empezar(struct modo_escena *m, obs_source_t *escena, enum fase fase)
 	}
 	const struct telon *t = datos_telon(m);
 	m->opacidad_de = t ? t->opacidad : 0.0f;
-	m->opacidad_a = fase == IDA ? 1.0f : 0.0f;
+	m->opacidad_a = fase == IDA && m->modo != MOVER ? 1.0f : 0.0f; /* Mover no tiene fondo */
 	m->fase = fase;
 	m->t = 0.0f;
 	publicar(m);
@@ -796,7 +797,7 @@ static bool activar(struct modo_escena *m, obs_source_t *webcam)
 	obs_sceneitem_t *captura = m->modo == REACCIONAR ? item_por_fuente(escena, m->captura) : NULL;
 	struct pieza *p_camara = anotar_pieza(m, camara);
 	struct pieza *p_captura = captura ? anotar_pieza(m, captura) : NULL;
-	obs_sceneitem_t *frente = item_por_fuente(escena, m->frente);
+	obs_sceneitem_t *frente = m->modo != MOVER ? item_por_fuente(escena, m->frente) : NULL;
 	if (frente)
 		anotar_pieza(m, frente);
 
@@ -808,6 +809,9 @@ static bool activar(struct modo_escena *m, obs_source_t *webcam)
 		p_camara->a.tam = encajar(p_camara->caja_a.tam, W * 0.8f, H * 0.8f);
 		vec2_set(&p_camara->a.centro, W * 0.5f, H * 0.5f);
 		p_camara->a.rot = 0.0f;
+	} else if (p_camara && m->modo == MOVER) {
+		/* Sin posición guardada, al lado contrario: el sitio de verdad se elige con Guardar. */
+		p_camara->a.centro.x = W - p_camara->caja_a.centro.x;
 	} else if (p_camara) {
 		/* La cámara se queda en el lado en el que ya estaba, con la base alineada a la captura. */
 		const bool derecha = p_camara->caja_a.centro.x >= W * 0.5f;
@@ -854,7 +858,8 @@ static bool activar(struct modo_escena *m, obs_source_t *webcam)
 		obs_sceneitem_release(item);
 	}
 
-	poner_telon(m, escena, webcam);
+	if (m->modo != MOVER || m->telon) /* si viene de otro modo, el fondo se desvanece */
+		poner_telon(m, escena, webcam);
 	m->fija = p_captura && p_captura != (m->viajera >= 0 ? &m->piezas[m->viajera] : NULL);
 	if (m->fija && datos_telon(m))
 		telon_apuntar(&datos_telon(m)->captura, obs_sceneitem_get_source(captura));
@@ -920,7 +925,9 @@ static void restaurar(struct modo_escena *m)
 static void animar(struct modo_escena *m, float segundos)
 {
 	m->t = fminf(m->t + segundos / DURACION, 1.0f);
-	const float t = m->t * m->t * (3.0f - 2.0f * m->t);
+	/* Sale rápida y frena al llegar (ease-out de grado 4). */
+	const float u = 1.0f - m->t;
+	const float t = 1.0f - u * u * u * u;
 	struct telon *telon = datos_telon(m);
 	if (telon)
 		telon->opacidad = mezclar(m->opacidad_de, m->opacidad_a, t);
@@ -1042,7 +1049,10 @@ static const char *modo_nombre(void *sin_uso)
 static void modo_actualizar(void *datos, obs_data_t *ajustes)
 {
 	struct modo_escena *m = datos;
-	m->modo = strcmp(obs_data_get_string(ajustes, "modo"), MODOS[REACCIONAR].id) == 0 ? REACCIONAR : CHARLAR;
+	m->modo = CHARLAR;
+	for (int i = 0; i < N_MODOS; i++)
+		if (strcmp(obs_data_get_string(ajustes, "modo"), MODOS[i].id) == 0)
+			m->modo = (enum modo)i;
 	copiar(m->captura, obs_data_get_string(ajustes, "captura"));
 	copiar(m->frente, obs_data_get_string(ajustes, "frente"));
 	m->fondo_colores = strcmp(obs_data_get_string(ajustes, "fondo"), "colores") == 0;
@@ -1231,7 +1241,10 @@ static bool al_cambiar_modo(obs_properties_t *props, obs_property_t *p, obs_data
 	const bool marco = reaccionar && obs_data_get_bool(ajustes, "marco");
 	obs_property_set_visible(obs_properties_get(props, "color_marco"), marco);
 	obs_property_set_visible(obs_properties_get(props, "grosor"), marco);
-	obs_property_set_visible(obs_properties_get(props, "pixelado"), !colores);
+	const bool mover = strcmp(obs_data_get_string(ajustes, "modo"), MODOS[MOVER].id) == 0;
+	obs_property_set_visible(obs_properties_get(props, "pixelado"), !colores && !mover);
+	obs_property_set_visible(obs_properties_get(props, "frente"), !mover);
+	obs_property_set_visible(obs_properties_get(props, "temporal"), !mover);
 	obs_property_set_visible(obs_properties_get(props, "color1"), colores);
 	obs_property_set_visible(obs_properties_get(props, "color2"), colores);
 	return true;

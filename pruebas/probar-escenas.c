@@ -155,6 +155,22 @@ static struct vec4 rect(const char *nombre)
 	return v;
 }
 
+/* Centro de lo que se ve de la fuente, aunque este girada o en espejo. */
+static struct vec2 centro(const char *nombre)
+{
+	obs_sceneitem_t *i = item(nombre);
+	obs_source_t *s = obs_sceneitem_get_source(i);
+	struct obs_sceneitem_crop r;
+	struct matrix4 m;
+	obs_sceneitem_get_crop(i, &r);
+	obs_sceneitem_get_draw_transform(i, &m);
+	const float w = (float)((int)obs_source_get_width(s) - r.left - r.right);
+	const float h = (float)((int)obs_source_get_height(s) - r.top - r.bottom);
+	struct vec2 c;
+	vec2_set(&c, m.t.x + (m.x.x * w + m.y.x * h) * 0.5f, m.t.y + (m.x.y * w + m.y.y * h) * 0.5f);
+	return c;
+}
+
 static bool cerca(struct vec4 v, float x, float y, float w, float h)
 {
 	const bool bien = fabsf(v.x - x) < 1.0f && fabsf(v.y - y) < 1.0f && fabsf(v.z - w) < 1.0f && fabsf(v.w - h) < 1.0f;
@@ -946,6 +962,62 @@ int main(int argc, char **argv)
 	obs_set_output_source(0, s);
 	obs_source_release(s);
 	fotogramas(3);
+
+	/* Mover: solo la camara cambia de sitio, sin fondo, con una curva que frena al final. */
+	crear_filtro("F mover", "mover", false);
+	const struct vec4 cam_a = rect("webcam"), chat_a = rect("chat"), captura_a = rect("captura");
+	const struct vec2 c_a = centro("webcam");
+	const float destino_x = CX - c_a.x;
+	encender("F mover", true);
+	int pronto = 0, tarde = 0;
+	for (int i = 0; i < 300; i++) {
+		fotogramas(1);
+		const float avance = (centro("webcam").x - c_a.x) / (destino_x - c_a.x);
+		if (avance > 0.01f && avance < 0.99f)
+			*(avance < 0.5f ? &pronto : &tarde) += 1;
+		if (avance >= 0.999f)
+			break;
+	}
+	printf("       %d fotogramas antes de la mitad, %d despues\n", pronto, tarde);
+	comprobar(pronto > 0 && pronto * 2 < tarde, "Mover: sale rapido y frena al llegar");
+	esperar_quieto();
+	const struct vec2 c_b = centro("webcam");
+	comprobar(fabsf(c_b.x - destino_x) < 1.0f && fabsf(c_b.y - c_a.y) < 1.0f && cerca(rect("webcam"), rect("webcam").x, rect("webcam").y, cam_a.z, cam_a.w),
+		  "Mover: sin posicion guardada, al lado contrario");
+	comprobar(!hay_telon(), "Mover: sin fondo pixelado");
+	comprobar(cerca(rect("chat"), chat_a.x, chat_a.y, chat_a.z, chat_a.w) &&
+			  cerca(rect("captura"), captura_a.x, captura_a.y, captura_a.z, captura_a.w),
+		  "Mover: lo demas no se mueve");
+	vec2_set(&pos, 900, 300);
+	obs_sceneitem_set_pos(item("webcam"), &pos);
+	const struct vec4 cam_mover = rect("webcam");
+	comprobar(pulsar("F mover", "guardar"), "Mover: guardar su posicion");
+	encender("F mover", false);
+	esperar_movimiento();
+	esperar_quieto();
+	e = leer_estado();
+	comprobar(mismo_estado(&A, &e), "Mover: al apagar vuelve todo");
+	encender("F mover", true);
+	esperar_movimiento();
+	esperar_quieto();
+	comprobar(cerca(rect("webcam"), cam_mover.x, cam_mover.y, cam_mover.z, cam_mover.w), "Mover: recuerda su posicion");
+	encender("F mover", false);
+	esperar_movimiento();
+	esperar_quieto();
+
+	encender("F charlar", true);
+	esperar_movimiento();
+	esperar_quieto();
+	encender("F mover", true);
+	esperar_movimiento();
+	esperar_quieto();
+	comprobar(!encendido("F charlar") && cerca(rect("webcam"), cam_mover.x, cam_mover.y, cam_mover.z, cam_mover.w),
+		  "de Charlar a Mover: apaga Charlar y coloca la camara");
+	encender("F mover", false);
+	esperar_movimiento();
+	esperar_quieto();
+	e = leer_estado();
+	comprobar(mismo_estado(&A, &e) && !hay_telon(), "de Charlar a Mover: al apagar no queda nada");
 
 	printf("coste  %-12s %.4f ms\n", "sin modo", medir_escena());
 	medir_modo("F charlar", "Charlar");

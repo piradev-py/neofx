@@ -93,6 +93,22 @@ Barridos, cortina, puertas, círculo, ola, fluido, pintura y glitch.
 
 <br>
 
+## 🎬 Tutoriales en vídeo
+
+Medio minuto cada uno. Pulsa la imagen y se abre en YouTube.
+
+<table>
+<tr>
+<td width="33%" align="center"><a href="https://www.youtube.com/watch?v=vbbn4YImVoU"><img src="https://img.youtube.com/vi/vbbn4YImVoU/maxresdefault.jpg" alt="Vídeo: Mejora tu cámara en OBS en 30 segundos" width="100%"></a><br><b>▶ Mejora tu cámara</b><br><sub>Estilos de vídeo</sub></td>
+<td width="33%" align="center"><a href="https://www.youtube.com/watch?v=nqJYxBtS0aU"><img src="https://img.youtube.com/vi/nqJYxBtS0aU/maxresdefault.jpg" alt="Vídeo: Deja de crear escenas en OBS" width="100%"></a><br><b>▶ Una escena para todo</b><br><sub>Charlar y Reaccionar</sub></td>
+<td width="33%" align="center"><a href="https://www.youtube.com/watch?v=LtZe8jHabII"><img src="https://img.youtube.com/vi/LtZe8jHabII/maxresdefault.jpg" alt="Vídeo: Crea tu transición con logo en OBS" width="100%"></a><br><b>▶ Tu transición con logo</b><br><sub>Stinger</sub></td>
+</tr>
+</table>
+
+<p align="center"><a href="https://www.youtube.com/@piragamingdev"><img src="https://img.shields.io/badge/Más_en_YouTube-@piragamingdev-ff0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Canal de YouTube de Pira Gaming"></a></p>
+
+<br>
+
 ## ❓ Preguntas frecuentes
 
 <details>

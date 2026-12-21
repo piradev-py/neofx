@@ -105,7 +105,10 @@ Medio minuto cada uno. Pulsa la imagen y se abre en YouTube.
 </tr>
 </table>
 
-<p align="center"><a href="https://www.youtube.com/@piragamingdev"><img src="https://img.shields.io/badge/Más_en_YouTube-@piragamingdev-ff0000?style=for-the-badge&logo=youtube&logoColor=white" alt="Canal de YouTube de Pira Gaming"></a></p>
+<p align="center"><b>Sígueme para más trucos de directo</b><br><br>
+<a href="https://www.youtube.com/@piragamingdev"><img src="https://img.shields.io/badge/YouTube-@piragamingdev-ff0000?style=for-the-badge&logo=youtube&logoColor=white" alt="YouTube de Pira Gaming"></a>
+<a href="https://www.tiktok.com/@piragaming"><img src="https://img.shields.io/badge/TikTok-@piragaming-000000?style=for-the-badge&logo=tiktok&logoColor=white" alt="TikTok de Pira Gaming"></a>
+<a href="https://www.instagram.com/piragaming"><img src="https://img.shields.io/badge/Instagram-@piragaming-e4405f?style=for-the-badge&logo=instagram&logoColor=white" alt="Instagram de Pira Gaming"></a></p>
 
 <br>
 

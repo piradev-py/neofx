@@ -3,10 +3,12 @@
  * Hilos: `servidor` atiende la red y crea y destruye el codificador; el codificador entrega los
  * paquetes en su propio hilo, que nunca espera a la red: solo los copia a una cola corta. */
 #include "red.h"
+#include <media-io/audio-io.h>
 #include <stdio.h>
 
 #define CODIFICADOR "obs_nvenc_h264_tex"
 #define COLA 8
+#define COLA_AUDIO 16 /* trozos de unos 21 ms */
 
 struct paquete {
 	struct cabecera c;
@@ -16,6 +18,8 @@ struct paquete {
 static struct paquete cola[COLA];
 static size_t primero, pendientes;
 static bool saltando; /* se descartó algo: nada vale hasta la siguiente imagen completa */
+static struct paquete audios[COLA_AUDIO];
+static size_t primer_audio, audios_pendientes;
 static SRWLOCK cerrojo = SRWLOCK_INIT;
 static HANDLE hay_paquete, hilo;
 static SOCKET escucha = INVALID_SOCKET;
@@ -27,6 +31,8 @@ static void vaciar(void)
 {
 	for (; pendientes; pendientes--, primero = (primero + 1) % COLA)
 		bfree(cola[primero].datos);
+	for (; audios_pendientes; audios_pendientes--, primer_audio = (primer_audio + 1) % COLA_AUDIO)
+		bfree(audios[primer_audio].datos);
 }
 
 /* ---------- Salida de OBS: recibe lo que sale del codificador ---------- */
@@ -68,17 +74,38 @@ static void salida_paquete(void *p, struct encoder_packet *paquete)
 		return;
 	}
 	AcquireSRWLockExclusive(&cerrojo);
-	if (pendientes == COLA) {
-		vaciar();
+	if (pendientes == COLA) { /* solo el vídeo: el audio tiene su propia cola */
+		for (; pendientes; pendientes--, primero = (primero + 1) % COLA)
+			bfree(cola[primero].datos);
 		saltando = true;
 	}
 	if (paquete->keyframe)
 		saltando = false;
 	if (!saltando) {
 		struct paquete *n = &cola[(primero + pendientes++) % COLA];
-		n->c = (struct cabecera){(uint32_t)paquete->size, paquete->keyframe, paquete->sys_dts_usec};
+		n->c = (struct cabecera){(uint32_t)paquete->size, paquete->keyframe ? VIDEO_COMPLETO : VIDEO,
+					 paquete->sys_dts_usec};
 		n->datos = bmemdup(paquete->data, paquete->size);
 	}
+	ReleaseSRWLockExclusive(&cerrojo);
+	SetEvent(hay_paquete);
+}
+
+/* En el hilo de audio de OBS: copiar y salir. */
+static void al_audio(void *p, size_t mezcla, struct audio_data *d)
+{
+	(void)p;
+	(void)mezcla;
+	const uint32_t tam = d->frames * AUDIO_MUESTRA;
+	AcquireSRWLockExclusive(&cerrojo);
+	if (audios_pendientes == COLA_AUDIO) {
+		bfree(audios[primer_audio].datos);
+		primer_audio = (primer_audio + 1) % COLA_AUDIO;
+		audios_pendientes--;
+	}
+	struct paquete *n = &audios[(primer_audio + audios_pendientes++) % COLA_AUDIO];
+	n->c = (struct cabecera){tam, AUDIO, (int64_t)(d->timestamp / 1000)};
+	n->datos = bmemdup(d->data[0], tam);
 	ReleaseSRWLockExclusive(&cerrojo);
 	SetEvent(hay_paquete);
 }
@@ -137,6 +164,10 @@ static void atender(SOCKET s)
 		blog(LOG_ERROR, "[neofx-link] no arranca el codificador: %s", error ? error : "sin detalle");
 		Sleep(1000); /* el receptor reintenta; que no sea sin pausa */
 	}
+	/* La pista 1: lo mismo que se oiría al emitir desde este PC. */
+	const struct audio_convert_info formato = {AUDIO_HZ, AUDIO_FORMAT_16BIT, SPEAKERS_STEREO, false};
+	const bool con_audio = obs_output_active(salida) &&
+			       audio_output_connect(obs_get_audio(), 0, &formato, al_audio, NULL);
 
 	while (!parar && !fallo && obs_output_active(salida)) {
 		fd_set f;
@@ -148,7 +179,11 @@ static void atender(SOCKET s)
 
 		struct paquete p = {0};
 		AcquireSRWLockExclusive(&cerrojo);
-		if (pendientes) {
+		if (audios_pendientes) { /* el audio primero */
+			p = audios[primer_audio];
+			primer_audio = (primer_audio + 1) % COLA_AUDIO;
+			audios_pendientes--;
+		} else if (pendientes) {
 			p = cola[primero];
 			primero = (primero + 1) % COLA;
 			pendientes--;
@@ -165,6 +200,8 @@ static void atender(SOCKET s)
 			break;
 	}
 
+	if (con_audio)
+		audio_output_disconnect(obs_get_audio(), 0, al_audio, NULL);
 	obs_output_stop(salida);
 	obs_output_release(salida); /* espera a que el codificador suelte la salida */
 	obs_encoder_release(codificador);

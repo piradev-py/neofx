@@ -5,7 +5,10 @@
 #include <obs-module.h>
 
 #define PUERTO 47800
-#define VERSION_RED 1
+#define VERSION_RED 2
+/* La mezcla de audio viaja sin comprimir: 16 bits, estéreo, 48 kHz. */
+#define AUDIO_HZ 48000
+#define AUDIO_MUESTRA 4 /* bytes de una muestra con sus dos canales */
 #define MAX_FOTOGRAMA (8 * 1024 * 1024)
 #define PASO_MS 100    /* ninguna espera de red pasa de esto sin mirar si toca parar */
 #define SILENCIO_MS 3000 /* sin avanzar nada en este tiempo, el otro PC se da por perdido */
@@ -16,9 +19,11 @@ struct saludo {
 	uint32_t version;
 };
 
+enum { VIDEO, VIDEO_COMPLETO /* se descomprime sin los anteriores */, AUDIO };
+
 struct cabecera {
 	uint32_t tam;
-	uint32_t completa; /* 1 si se puede descomprimir sin los anteriores */
+	uint32_t tipo;
 	int64_t hora_us;   /* cuándo se capturó, en el reloj del emisor */
 };
 

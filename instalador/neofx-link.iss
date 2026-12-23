@@ -1,6 +1,6 @@
 ﻿; Instalador propio de NeoFX Link, aparte del de NeoFX. Se genera con: empaquetar.ps1 -Link
 ; Con /DPRUEBA=<carpeta> sale una variante que instala ahi, sin administrador, sin firewall y sin mirar el OBS real.
-#define Version "0.1.0"
+#define Version "0.2.0"
 ; El mismo que PUERTO en neofx-link\red.h.
 #define Puerto "47800"
 

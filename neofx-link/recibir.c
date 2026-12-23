@@ -17,6 +17,28 @@ struct receptor {
 	const char *aviso; /* protegida por `cerrojo` */
 };
 
+/* Se suma a las horas del emisor. Sin esto, si los relojes de los dos PC coincidieran por menos de 2 s, OBS las
+ * tomaría por horas de este PC y descuadraría el audio. */
+#define DESPLAZA (1ULL << 60)
+
+static uint64_t hora_obs(int64_t hora_us)
+{
+	return (uint64_t)hora_us * 1000 + DESPLAZA;
+}
+
+/* OBS junta imagen y sonido porque los dos llevan la hora del mismo reloj: el del emisor. */
+static void entregar_audio(struct receptor *r, const uint8_t *datos, uint32_t tam, int64_t hora_us)
+{
+	struct obs_source_audio a = {.data = {datos},
+				     .frames = tam / AUDIO_MUESTRA,
+				     .speakers = SPEAKERS_STEREO,
+				     .format = AUDIO_FORMAT_16BIT,
+				     .samples_per_sec = AUDIO_HZ,
+				     .timestamp = hora_obs(hora_us)};
+	obs_source_output_audio(r->fuente, &a);
+}
+
+
 /* Anota qué pasa, sin repetirlo en el registro a cada reintento. */
 static void avisar(struct receptor *r, const char *aviso)
 {
@@ -71,7 +93,7 @@ static bool entregar(struct receptor *r, const AVFrame *f, int64_t hora_us)
 {
 	struct obs_source_frame o = {.width = (uint32_t)f->width,
 				     .height = (uint32_t)f->height,
-				     .timestamp = (uint64_t)hora_us * 1000,
+				     .timestamp = hora_obs(hora_us),
 				     .full_range = f->color_range == AVCOL_RANGE_JPEG};
 	switch (f->format) {
 	case AV_PIX_FMT_NV12:
@@ -136,8 +158,13 @@ static void recibir(struct receptor *r, SOCKET s)
 			break;
 		if (!transferir(s, p->data, cab.tam, false, &r->parar))
 			break;
+		if (cab.tipo == AUDIO) {
+			entregar_audio(r, p->data, cab.tam - cab.tam % AUDIO_MUESTRA, cab.hora_us);
+			av_packet_unref(p);
+			continue;
+		}
 		p->pts = cab.hora_us;
-		if (cab.completa)
+		if (cab.tipo == VIDEO_COMPLETO)
 			p->flags |= AV_PKT_FLAG_KEY;
 		avcodec_send_packet(c, p); /* si viene dañado, se sigue hasta la siguiente imagen completa */
 		av_packet_unref(p);
@@ -265,7 +292,7 @@ static obs_properties_t *fuente_propiedades(void *datos)
 struct obs_source_info info_recibir = {
 	.id = "neofx_link_recibir",
 	.type = OBS_SOURCE_TYPE_INPUT,
-	.output_flags = OBS_SOURCE_ASYNC_VIDEO | OBS_SOURCE_DO_NOT_DUPLICATE,
+	.output_flags = OBS_SOURCE_ASYNC_VIDEO | OBS_SOURCE_AUDIO | OBS_SOURCE_DO_NOT_DUPLICATE,
 	.icon_type = OBS_ICON_TYPE_CAMERA,
 	.get_name = fuente_nombre,
 	.create = fuente_crear,

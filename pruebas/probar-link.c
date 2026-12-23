@@ -21,6 +21,8 @@ OBS_DECLARE_MODULE() /* aviso.c lo necesita */
 #define BITS 16
 #define BLOQUE 64
 #define FOTOGRAMAS 600
+#define CADA 60 /* un destello con pitido cada segundo */
+#define DURA 6
 
 static int errores;
 static uint64_t dibujado[1 << BITS]; /* a que hora se dibujo cada numero */
@@ -75,10 +77,19 @@ static uint32_t patron_cy(void *p)
 
 static void patron_tick(void *p, float s)
 {
-	(void)p;
 	(void)s;
 	const LONG n = InterlockedIncrement(&contador) & 0xFFFF;
 	dibujado[n] = os_gettime_ns();
+	static int16_t pitido[800 * 2];
+	for (int i = 0; i < 800; i++)
+		pitido[i * 2] = pitido[i * 2 + 1] = n % CADA < DURA ? (i / 24 % 2 ? 12000 : -12000) : 0;
+	struct obs_source_audio a = {.data = {(const uint8_t *)pitido},
+				     .frames = 800,
+				     .speakers = SPEAKERS_STEREO,
+				     .format = AUDIO_FORMAT_16BIT,
+				     .samples_per_sec = 48000,
+				     .timestamp = obs_get_video_frame_time()};
+	obs_source_output_audio(p, &a);
 }
 
 static void caja(int x, int y, int cx, int cy, uint32_t rgba)
@@ -101,6 +112,7 @@ static void patron_dibujar(void *p, gs_effect_t *e)
 	const LONG n = contador;
 	for (int i = 0; i < BITS; i++)
 		caja(i * BLOQUE, 0, BLOQUE, BLOQUE, n >> i & 1 ? 0xFFFFFFFF : 0xFF000000);
+	caja(832, 200, 256, 256, n % CADA < DURA ? 0xFFFFFFFF : 0xFF000000);
 	caja(0, 540, 640, 540, 0xFF0000FF);    /* rojo */
 	caja(640, 540, 640, 540, 0xFF00FF00);  /* verde */
 	caja(1280, 540, 640, 540, 0xFFFF0000); /* azul */
@@ -109,7 +121,7 @@ static void patron_dibujar(void *p, gs_effect_t *e)
 static struct obs_source_info info_patron = {
 	.id = "patron",
 	.type = OBS_SOURCE_TYPE_INPUT,
-	.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW,
+	.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW | OBS_SOURCE_AUDIO,
 	.get_name = patron_nombre,
 	.create = patron_crear,
 	.destroy = patron_destruir,
@@ -229,6 +241,72 @@ static int soltar(obs_source_t *s)
 	return (int)(GetTickCount64() - antes);
 }
 
+/* ---------- Sincronía ----------
+ * OBS coloca el sonido de una fuente según la hora de su imagen, así que lo que hay que comprobar es que el
+ * destello y el pitido que se dibujaron a la vez lleguen con la misma hora. */
+
+#define MARCAS 16
+static uint64_t destellos[MARCAS], pitidos[MARCAS];
+static volatile LONG n_pitidos;
+
+static void al_oir(void *p, obs_source_t *s, const struct audio_data *d, bool mudo)
+{
+	static uint64_t ultimo;
+	(void)p;
+	(void)s;
+	(void)mudo;
+	const float *m = (const float *)d->data[0];
+	for (uint32_t i = 0; i < d->frames; i++) {
+		if (fabsf(m[i]) < 0.1f)
+			continue;
+		const uint64_t t = d->timestamp + i * 1000000000ULL / 48000;
+		if (t > ultimo + 500000000ULL && n_pitidos < MARCAS)
+			pitidos[n_pitidos++] = t;
+		ultimo = t;
+	}
+}
+
+static void probar_sincronia(void)
+{
+	obs_source_t *r = crear_receptor("127.0.0.1");
+	recoger(r, 60, 8000); /* que se asiente */
+	n_pitidos = 0;
+	obs_source_add_audio_capture_callback(r, al_oir, NULL);
+	int n_destellos = 0;
+	bool antes = true;
+	const ULONGLONG fin = GetTickCount64() + 8000;
+	while (GetTickCount64() < fin) {
+		struct obs_source_frame *f = obs_source_get_frame(r);
+		if (f) {
+			const bool blanco = f->data[0][328 * f->linesize[0] + 960] > 128;
+			if (blanco && !antes && n_destellos < MARCAS)
+				destellos[n_destellos++] = f->timestamp;
+			antes = blanco;
+			obs_source_release_frame(r, f);
+		}
+		Sleep(1);
+	}
+	obs_source_remove_audio_capture_callback(r, al_oir, NULL);
+
+	int parejas = 0;
+	double peor = 0, suma = 0;
+	for (int i = 0; i < n_destellos; i++)
+		for (int k = 0; k < n_pitidos; k++) {
+			const double ms = ((double)pitidos[k] - (double)destellos[i]) / 1e6;
+			if (fabs(ms) < 500) {
+				parejas++;
+				suma += ms;
+				if (fabs(ms) > fabs(peor))
+					peor = ms;
+			}
+		}
+	printf("       %d destellos, %ld pitidos; el audio va %.1f ms despues de media (peor %.1f)\n", n_destellos,
+	       n_pitidos, parejas ? suma / parejas : 0, peor);
+	comprobar(parejas >= 6, "llega el audio con la imagen");
+	comprobar(parejas && fabs(peor) < 40, "audio e imagen a menos de 40 ms");
+	soltar(r);
+}
+
 /* ---------- Un emisor falso, que manda basura ---------- */
 
 static SOCKET escuchar(void)
@@ -279,8 +357,8 @@ static void probar_basura(void)
 	obs_source_t *r = crear_receptor("127.0.0.1");
 	const char marca_mala[] = "HOLA\1\0\0\0";
 	const char version_mala[] = "NFXL\x63\0\0\0";
-	static uint8_t imposible[24] = "NFXL\1\0\0\0\xff\xff\xff\x7f\1";
-	static uint8_t corrupto[8 + 3 * (16 + 4096)] = "NFXL\1\0\0\0";
+	static uint8_t imposible[24] = "NFXL\2\0\0\0\xff\xff\xff\x7f\1";
+	static uint8_t corrupto[8 + 3 * (16 + 4096)] = "NFXL\2\0\0\0";
 	uint8_t *p = corrupto + 8;
 	srand(1);
 	for (int k = 0; k < 3; k++, p += 16 + 4096) {
@@ -296,7 +374,7 @@ static void probar_basura(void)
 	conecta = conecta && mandar_falso(escucha, version_mala, 8);
 	conecta = conecta && mandar_falso(escucha, imposible, sizeof(imposible));
 	conecta = conecta && mandar_falso(escucha, corrupto, sizeof(corrupto));
-	conecta = conecta && mandar_falso(escucha, "NFXL\1\0\0\0\x10", 9); /* cortado a media cabecera */
+	conecta = conecta && mandar_falso(escucha, "NFXL\2\0\0\0\x10", 9); /* cortado a media cabecera */
 	SOCKET otra = aceptar(escucha, 5000);
 	comprobar(conecta && otra != INVALID_SOCKET, "marca, version, tamano y datos falsos: reintenta y no se cae");
 	/* El emisor se queda callado: hay que poder quitar la fuente en plena espera. */
@@ -344,8 +422,9 @@ int main(int argc, char **argv)
 				     .output_format = VIDEO_FORMAT_NV12, .colorspace = VIDEO_CS_709,
 				     .range = VIDEO_RANGE_PARTIAL, .scale_type = OBS_SCALE_BILINEAR,
 				     .gpu_conversion = true};
+	struct obs_audio_info oai = {.samples_per_sec = 48000, .speakers = SPEAKERS_STEREO};
 	obs_module_t *mod = NULL, *nvenc = NULL;
-	if (!obs_startup("es-ES", argv[4], NULL) || obs_reset_video(&ovi) != OBS_VIDEO_SUCCESS ||
+	if (!obs_startup("es-ES", argv[4], NULL) || obs_reset_video(&ovi) != OBS_VIDEO_SUCCESS || !obs_reset_audio(&oai) ||
 	    obs_open_module(&nvenc, "../../core/obs-nvenc/obs-nvenc.dll", "../../core/obs-nvenc/data") != MODULE_SUCCESS ||
 	    !obs_init_module(nvenc) || obs_open_module(&mod, argv[1], argv[2]) != MODULE_SUCCESS ||
 	    !obs_init_module(mod)) {
@@ -385,6 +464,9 @@ int main(int argc, char **argv)
 	comprobar(!obs_source_get_width(r), "al cortarse se quita la imagen");
 	comprobar(enviar(true) && recoger(r, 30, 8000).llegados == 30, "al reactivar el envio vuelve sola");
 	soltar(r);
+	esperar_codificador(false, 3000);
+
+	probar_sincronia();
 	esperar_codificador(false, 3000);
 
 	probar_atasco();

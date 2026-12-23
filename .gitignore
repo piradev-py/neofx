@@ -10,3 +10,5 @@ PLAN.md
 logo/*.svg
 logo/propuestas.*
 logo/generar.pl
+# Grafo de graphify (se genera)
+graphify-out/

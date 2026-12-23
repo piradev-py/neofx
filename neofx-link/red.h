@@ -7,7 +7,9 @@
 #ifndef PUERTO /* las pruebas usan otro para no chocar con un envío en marcha */
 #define PUERTO 47800
 #endif
-#define VERSION_RED 2
+/* Dice además cómo va la imagen. Un receptor antiguo rechaza el modo CPU y pide actualizar. */
+#define VERSION_RED 2 /* GPU: H.264 */
+#define VERSION_CPU 3 /* CPU: VMX, ver vmx.h */
 /* La mezcla de audio viaja sin comprimir: 16 bits, estéreo, 48 kHz. */
 #define AUDIO_HZ 48000
 #define AUDIO_MUESTRA 4 /* bytes de una muestra con sus dos canales */

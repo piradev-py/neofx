@@ -215,6 +215,7 @@ Se compila en Windows con [w64devkit](https://github.com/skeeto/w64devkit) contr
 
 1. Descomprime w64devkit en `.herramientas/compilador/w64devkit`.
 2. Clona OBS en la misma versión: `git clone --depth 1 --branch 33.0.3 https://github.com/obsproject/obs-studio .herramientas/obs-studio`.
+   Para NeoFX Link, además: `git clone https://github.com/openmediatransport/libvmx .herramientas/libvmx` (commit `31724bb`, licencia MIT).
 3. Crea `.herramientas/config/obsconfig.h` con:
    ```c
    #pragma once

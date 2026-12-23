@@ -1,6 +1,6 @@
 ﻿; Instalador propio de NeoFX Link, aparte del de NeoFX. Se genera con: empaquetar.ps1 -Link
 ; Con /DPRUEBA=<carpeta> sale una variante que instala ahi, sin administrador, sin firewall y sin mirar el OBS real.
-#define Version "0.2.3"
+#define Version "0.2.4"
 ; El mismo que PUERTO en neofx-link\red.h.
 #define Puerto "47800"
 
@@ -54,6 +54,7 @@ en.ObsAntiguo=You have OBS Studio %1 and NeoFX Link needs version 33. The plugin
 [Files]
 Source: "..\.herramientas\salida\neofx-link\*"; DestDir: "{#Plugins}\neofx-link"; Flags: recursesubdirs ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\.herramientas\libvmx\LICENSE.txt"; DestDir: "{app}"; DestName: "LICENSE-VMX.txt"; Flags: ignoreversion
 Source: "..\logo\iconos\neofx.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 #ifndef PRUEBA

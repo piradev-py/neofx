@@ -3,6 +3,7 @@
  * Hilos: cada fuente tiene el suyo. Para cambiar de IP o destruirla se le manda parar y se le espera;
  * por eso ninguna espera suya pasa de PASO_MS sin mirar `parar`. */
 #include "red.h"
+#include "vmx.h"
 #include <libavcodec/avcodec.h>
 #include <libavutil/hwcontext.h>
 #include <media-io/video-io.h>
@@ -174,6 +175,74 @@ static bool entregar(struct receptor *r, const AVFrame *f, int64_t hora_us, int6
 	return true;
 }
 
+/* Lo necesario para descomprimir en el modo CPU; se rehace si cambia el tamaño. */
+struct por_cpu {
+	VMX_INSTANCE *vmx;
+	uint8_t *uyvy;
+	int ancho, alto;
+};
+
+static void cerrar_cpu(struct por_cpu *c)
+{
+	if (c->vmx)
+		VMX_Destroy(c->vmx);
+	_aligned_free(c->uyvy);
+	memset(c, 0, sizeof(*c));
+}
+
+/* Los datos vienen de la red: el tamaño se comprueba antes de reservar. */
+static bool entregar_cpu(struct receptor *r, struct por_cpu *c, const AVPacket *p, int64_t retraso_us)
+{
+	struct imagen_vmx i;
+	if (p->size <= (int)sizeof(i))
+		return false;
+	memcpy(&i, p->data, sizeof(i));
+	if (i.ancho < 32 || i.ancho > 4096 || i.ancho % 2 || i.alto < 32 || i.alto > 2160)
+		return false;
+	if (i.ancho != c->ancho || i.alto != c->alto) {
+		cerrar_cpu(c);
+		const VMX_SIZE tamano = {i.ancho, i.alto};
+		c->vmx = VMX_Create(tamano, VMX_PERFIL, i.bt601 ? VMX_BT601 : VMX_BT709);
+		c->uyvy = _aligned_malloc((size_t)i.ancho * 2 * (i.alto + 16), 64);
+		if (!c->vmx || !c->uyvy) {
+			cerrar_cpu(c);
+			return false;
+		}
+		c->ancho = i.ancho;
+		c->alto = i.alto;
+	}
+	if (VMX_LoadFrom(c->vmx, p->data + sizeof(i), p->size - (int)sizeof(i)) ||
+	    VMX_DecodeUYVY(c->vmx, c->uyvy, c->ancho * 2))
+		return false;
+	struct obs_source_frame o = {.width = i.ancho,
+				     .height = i.alto,
+				     .format = VIDEO_FORMAT_UYVY,
+				     .timestamp = hora_obs(p->pts + retraso_us),
+				     .full_range = i.completo != 0,
+				     .data = {c->uyvy},
+				     .linesize = {(uint32_t)i.ancho * 2}};
+	video_format_get_parameters_for_format(i.bt601 ? VIDEO_CS_601 : VIDEO_CS_709,
+					       o.full_range ? VIDEO_RANGE_FULL : VIDEO_RANGE_PARTIAL, o.format,
+					       o.color_matrix, o.color_range_min, o.color_range_max);
+	obs_source_output_video(r->fuente, &o);
+	return true;
+}
+
+/* Para el registro: si la imagen fue fluida. */
+struct cuenta {
+	int64_t primera, ultima, mayor;
+	unsigned long total;
+};
+
+static void contar(struct cuenta *k, int64_t hora_us)
+{
+	if (!k->total++)
+		k->primera = hora_us;
+	else if (hora_us - k->ultima > k->mayor)
+		k->mayor = hora_us - k->ultima;
+	k->ultima = hora_us;
+}
+
 /* Recibe hasta que se corte, llegue algo que no vale o haya que parar. */
 static void recibir(struct receptor *r, SOCKET s)
 {
@@ -184,19 +253,20 @@ static void recibir(struct receptor *r, SOCKET s)
 		avisar(r, "En esa dirección no hay un envío de NeoFX Link.");
 		return;
 	}
-	if (hola.version != VERSION_RED) {
+	if (hola.version != VERSION_RED && hola.version != VERSION_CPU) {
 		avisar(r, "Las versiones de NeoFX Link no coinciden: actualiza el PC más antiguo.");
 		return;
 	}
 
-	AVCodecContext *c = abrir_descompresor();
+	const bool cpu = hola.version == VERSION_CPU;
+	struct por_cpu vmx = {0};
+	AVCodecContext *c = cpu ? NULL : abrir_descompresor();
 	AVPacket *p = av_packet_alloc();
 	AVFrame *f = av_frame_alloc(), *copia = av_frame_alloc();
 	bool anotado = false;
-	int64_t primera = 0, ultima = 0, mayor = 0; /* para saber si fue fluido */
-	unsigned long total = 0;
+	struct cuenta k = {0};
 	struct espera e = {0};
-	while (c && p && f && copia) {
+	while ((cpu || c) && p && f && copia) {
 		struct cabecera cab;
 		if (!transferir(s, &cab, sizeof(cab), false, &r->parar))
 			break;
@@ -232,11 +302,23 @@ static void recibir(struct receptor *r, SOCKET s)
 			manual = MAX_ESPERA - MAX_AUTO;
 		while (e.n > e.retener + manual) {
 			AVPacket **sale = &e.cola[e.primero];
-			avcodec_send_packet(c, *sale); /* si viene dañado, se sigue hasta la siguiente imagen completa */
+			if (cpu) {
+				if (entregar_cpu(r, &vmx, *sale, manual * e.intervalo)) {
+					avisar(r, NULL);
+					if (!anotado)
+						blog(LOG_INFO, "[neofx-link] recibiendo %dx%d, descompresión por CPU (VMX)",
+						     vmx.ancho, vmx.alto);
+					anotado = true;
+					contar(&k, (*sale)->pts);
+				}
+			} else {
+				/* si viene dañado, se sigue hasta la siguiente imagen completa */
+				avcodec_send_packet(c, *sale);
+			}
 			av_packet_free(sale);
 			e.primero = (e.primero + 1) % MAX_ESPERA;
 			e.n--;
-			while (avcodec_receive_frame(c, f) >= 0) {
+			while (c && avcodec_receive_frame(c, f) >= 0) {
 				const bool en_grafica = f->format == AV_PIX_FMT_D3D11;
 				AVFrame *ver = f;
 				if (en_grafica) {
@@ -257,19 +339,16 @@ static void recibir(struct receptor *r, SOCKET s)
 					blog(LOG_INFO, "[neofx-link] recibiendo %dx%d, descompresión por %s", f->width,
 					     f->height, en_grafica ? "gráfica" : "CPU");
 				anotado = true;
-				if (!total++)
-					primera = f->pts;
-				else if (f->pts - ultima > mayor)
-					mayor = f->pts - ultima;
-				ultima = f->pts;
+				contar(&k, f->pts);
 			}
 		}
 	}
 	for (int i = 0; i < MAX_ESPERA; i++)
 		av_packet_free(&e.cola[i]);
-	if (total)
-		blog(LOG_INFO, "[neofx-link] %lu fotogramas en %.1f s; mayor hueco, %.0f ms", total, (ultima - primera) / 1e6,
-		     mayor / 1e3);
+	if (k.total)
+		blog(LOG_INFO, "[neofx-link] %lu fotogramas en %.1f s; mayor hueco, %.0f ms", k.total,
+		     (k.ultima - k.primera) / 1e6, k.mayor / 1e3);
+	cerrar_cpu(&vmx);
 	av_frame_free(&copia);
 	av_frame_free(&f);
 	av_packet_free(&p);

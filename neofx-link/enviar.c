@@ -3,6 +3,7 @@
  * Hilos: `servidor` atiende la red y crea y destruye el codificador; el codificador entrega los
  * paquetes en su propio hilo, que nunca espera a la red: solo los copia a una cola corta. */
 #include "red.h"
+#include "vmx.h"
 #include <media-io/audio-io.h>
 #include <sys/stat.h>
 #include <util/platform.h>
@@ -35,6 +36,7 @@ static SOCKET escucha = INVALID_SOCKET;
 static volatile LONG parar, fallo;
 static char receptor[INET_ADDRSTRLEN]; /* protegida por `cerrojo`; vacía si no hay nadie */
 static const wchar_t *volatile ultimo_error; /* lo que la ventana enseña en rojo */
+static bool por_cpu; /* solo cambia con el envío parado */
 
 /* Con `cerrojo` tomado. */
 static void vaciar(void)
@@ -76,6 +78,26 @@ static void salida_parar(void *p, uint64_t ts)
 	obs_output_end_data_capture(p);
 }
 
+/* Copia una imagen ya comprimida a la cola, o la descarta si la red va atrasada. */
+static void encolar(const uint8_t *datos, size_t tam, bool completa, int64_t hora_us)
+{
+	AcquireSRWLockExclusive(&cerrojo);
+	if (pendientes == COLA) { /* solo el vídeo: el audio tiene su propia cola */
+		for (; pendientes; pendientes--, primero = (primero + 1) % COLA)
+			bfree(cola[primero].datos);
+		saltando = true;
+	}
+	if (completa)
+		saltando = false;
+	if (!saltando) {
+		struct paquete *n = &cola[(primero + pendientes++) % COLA];
+		n->c = (struct cabecera){(uint32_t)tam, completa ? VIDEO_COMPLETO : VIDEO, hora_us};
+		n->datos = bmemdup(datos, tam);
+	}
+	ReleaseSRWLockExclusive(&cerrojo);
+	SetEvent(hay_paquete);
+}
+
 static void salida_paquete(void *p, struct encoder_packet *paquete)
 {
 	(void)p;
@@ -83,23 +105,86 @@ static void salida_paquete(void *p, struct encoder_packet *paquete)
 		InterlockedExchange(&fallo, 1);
 		return;
 	}
-	AcquireSRWLockExclusive(&cerrojo);
-	if (pendientes == COLA) { /* solo el vídeo: el audio tiene su propia cola */
-		for (; pendientes; pendientes--, primero = (primero + 1) % COLA)
-			bfree(cola[primero].datos);
-		saltando = true;
-	}
-	if (paquete->keyframe)
-		saltando = false;
-	if (!saltando) {
-		struct paquete *n = &cola[(primero + pendientes++) % COLA];
-		n->c = (struct cabecera){(uint32_t)paquete->size, paquete->keyframe ? VIDEO_COMPLETO : VIDEO,
-					 paquete->sys_dts_usec};
-		n->datos = bmemdup(paquete->data, paquete->size);
-	}
-	ReleaseSRWLockExclusive(&cerrojo);
-	SetEvent(hay_paquete);
+	encolar(paquete->data, paquete->size, paquete->keyframe, paquete->sys_dts_usec);
 }
+
+/* ---------- La salida del modo CPU: recibe las imágenes sin comprimir ---------- */
+
+struct salida_cpu {
+	obs_output_t *salida;
+	VMX_INSTANCE *vmx;
+	struct imagen_vmx imagen;
+	uint8_t *paquete; /* `imagen` seguida de lo comprimido */
+};
+
+static void *cpu_crear(obs_data_t *ajustes, obs_output_t *salida)
+{
+	(void)ajustes;
+	struct salida_cpu *c = bzalloc(sizeof(*c));
+	c->salida = salida;
+	return c;
+}
+
+static void cpu_destruir(void *p)
+{
+	struct salida_cpu *c = p;
+	if (c->vmx)
+		VMX_Destroy(c->vmx);
+	bfree(c->paquete);
+	bfree(c);
+}
+
+static bool cpu_arrancar(void *p)
+{
+	struct salida_cpu *c = p;
+	if (!obs_output_can_begin_data_capture(c->salida, 0))
+		return false;
+	const struct video_output_info *v = video_output_get_info(obs_output_video(c->salida));
+	const bool bt601 = v->colorspace == VIDEO_CS_601, completo = v->range == VIDEO_RANGE_FULL;
+	const VMX_SIZE tamano = {(int)v->width, (int)v->height};
+	c->vmx = VMX_Create(tamano, VMX_PERFIL, bt601 ? VMX_BT601 : VMX_BT709);
+	if (!c->vmx)
+		return false;
+	c->imagen = (struct imagen_vmx){(uint16_t)v->width, (uint16_t)v->height, bt601, completo, {0}};
+	c->paquete = bmalloc(MAX_FOTOGRAMA);
+	/* shortcut: NV12 como el lienzo habitual de OBS; con un lienzo en HDR los colores saldrían apagados. */
+	const struct video_scale_info formato = {VIDEO_FORMAT_NV12, v->width, v->height, v->range, v->colorspace};
+	obs_output_set_video_conversion(c->salida, &formato);
+	return obs_output_begin_data_capture(c->salida, 0);
+}
+
+static void cpu_parar(void *p, uint64_t ts)
+{
+	(void)ts;
+	obs_output_end_data_capture(((struct salida_cpu *)p)->salida);
+}
+
+/* En el hilo de vídeo de OBS: comprimir son 1-2 ms; a la red no se espera. */
+static void cpu_imagen(void *p, struct video_data *d)
+{
+	struct salida_cpu *c = p;
+	const size_t cab = sizeof(c->imagen);
+	if (VMX_EncodeNV12(c->vmx, d->data[0], (int)d->linesize[0], d->data[1], (int)d->linesize[1], 0))
+		return;
+	const int n = VMX_SaveTo(c->vmx, c->paquete + cab, (int)(MAX_FOTOGRAMA - cab));
+	if (n <= 0) {
+		InterlockedExchange(&fallo, 1);
+		return;
+	}
+	memcpy(c->paquete, &c->imagen, cab);
+	encolar(c->paquete, cab + (size_t)n, true, (int64_t)(d->timestamp / 1000));
+}
+
+struct obs_output_info info_salida_cpu = {
+	.id = "neofx_link_salida_cpu",
+	.flags = OBS_OUTPUT_VIDEO,
+	.get_name = salida_nombre,
+	.create = cpu_crear,
+	.destroy = cpu_destruir,
+	.start = cpu_arrancar,
+	.stop = cpu_parar,
+	.raw_video = cpu_imagen,
+};
 
 /* En el hilo de audio de OBS: copiar y salir. */
 static void al_audio(void *p, size_t mezcla, struct audio_data *d)
@@ -154,7 +239,7 @@ static obs_encoder_t *crear_codificador(void)
 /* Envía a un receptor ya conectado hasta que se vaya o haya que parar. */
 static void atender(SOCKET s)
 {
-	struct saludo hola = {{'N', 'F', 'X', 'L'}, VERSION_RED};
+	struct saludo hola = {{'N', 'F', 'X', 'L'}, por_cpu ? VERSION_CPU : VERSION_RED};
 	if (!transferir(s, &hola, sizeof(hola), true, &parar))
 		return;
 
@@ -165,14 +250,18 @@ static void atender(SOCKET s)
 	InterlockedExchange(&fallo, 0);
 
 	/* Nuevo en cada conexión: así lo primero que llega es siempre una imagen completa. */
-	obs_encoder_t *codificador = crear_codificador();
-	obs_output_t *salida = obs_output_create("neofx_link_salida", "neofx_link", NULL, NULL);
-	obs_encoder_set_video(codificador, obs_get_video());
-	obs_output_set_video_encoder(salida, codificador);
+	obs_encoder_t *codificador = por_cpu ? NULL : crear_codificador();
+	obs_output_t *salida = obs_output_create(por_cpu ? "neofx_link_salida_cpu" : "neofx_link_salida",
+						 "neofx_link", NULL, NULL);
+	if (codificador) {
+		obs_encoder_set_video(codificador, obs_get_video());
+		obs_output_set_video_encoder(salida, codificador);
+	}
 	if (!obs_output_start(salida)) {
-		const char *error = obs_encoder_get_last_error(codificador);
-		blog(LOG_ERROR, "[neofx-link] no arranca el codificador: %s", error ? error : "sin detalle");
-		ultimo_error = L"No arranca el codificador de la gráfica. El registro de OBS dice por qué.";
+		const char *error = codificador ? obs_encoder_get_last_error(codificador) : NULL;
+		blog(LOG_ERROR, "[neofx-link] no arranca el envío: %s", error ? error : "sin detalle");
+		ultimo_error = por_cpu ? L"No arranca el envío por CPU. El registro de OBS dice por qué."
+				       : L"No arranca el codificador de la gráfica. El registro de OBS dice por qué.";
 		Sleep(1000); /* el receptor reintenta; que no sea sin pausa */
 	}
 	else
@@ -270,8 +359,8 @@ static const wchar_t *abrir_envio(void)
 {
 	if (hilo)
 		return NULL;
-	if (!obs_encoder_get_display_name(CODIFICADOR))
-		return L"Este PC no puede comprimir con la gráfica: hace falta una NVIDIA con NVENC.";
+	if (!por_cpu && !obs_encoder_get_display_name(CODIFICADOR))
+		return L"Este PC no puede comprimir con la gráfica: elige CPU.";
 
 	struct sockaddr_in aqui = {.sin_family = AF_INET, .sin_port = htons(PUERTO)};
 	const BOOL si = 1;
@@ -313,8 +402,40 @@ static void recordar(bool activo)
 	bfree(ruta);
 }
 
+/* GPU o CPU: lo elegido la última vez; si nunca se eligió, GPU cuando se puede. */
+static void leer_modo(void)
+{
+	char *ruta = obs_module_config_path("modo.txt");
+	char *texto = ruta ? os_quick_read_utf8_file(ruta) : NULL;
+	por_cpu = texto ? !strncmp(texto, "cpu", 3) : !obs_encoder_get_display_name(CODIFICADOR);
+	bfree(texto);
+	bfree(ruta);
+}
+
+static void elegir_modo(bool cpu)
+{
+	if (cpu == por_cpu)
+		return;
+	const bool enviando = hilo != NULL;
+	enviar_parar(); /* el otro PC reconecta solo y detecta el modo */
+	por_cpu = cpu;
+	if (enviando)
+		enviar_activar();
+	else
+		ultimo_error = NULL;
+	char *carpeta = obs_module_config_path("");
+	char *ruta = obs_module_config_path("modo.txt");
+	if (carpeta && ruta) {
+		os_mkdirs(carpeta);
+		os_quick_write_utf8_file(ruta, cpu ? "cpu" : "gpu", 3, false);
+	}
+	bfree(carpeta);
+	bfree(ruta);
+}
+
 void enviar_restaurar(void)
 {
+	leer_modo();
 	char *ruta = obs_module_config_path("enviar.txt");
 	if (ruta && os_file_exists(ruta)) {
 		const wchar_t *error = enviar_activar(); /* sin ventanas al arrancar: queda en el registro */
@@ -328,6 +449,9 @@ void enviar_restaurar(void)
 void enviar_proc(void *p, calldata_t *cd)
 {
 	(void)p;
+	bool cpu;
+	if (calldata_get_bool(cd, "cpu", &cpu))
+		por_cpu = cpu;
 	if (calldata_bool(cd, "activar"))
 		enviar_activar();
 	else
@@ -358,7 +482,7 @@ static void mis_ips(wchar_t *texto, size_t n)
 #define VERDE RGB(22, 140, 60)
 #define NARANJA RGB(200, 110, 0)
 #define ROJO RGB(200, 30, 30)
-enum { ID_ESTADO = 101, ID_BOTON, ID_ACTUALIZAR };
+enum { ID_ESTADO = 101, ID_BOTON, ID_ACTUALIZAR, ID_GPU, ID_CPU };
 
 struct ventana {
 	HFONT normal, grande, media;
@@ -432,13 +556,22 @@ static void montar(HWND w, struct ventana *v)
 		{L"STATIC", L"Versión " CADENA(NEOFX_VER) L"  ·  Pira Gaming", 0, 112, 62, 320, 22, 0, v->normal},
 		{L"STATIC", L"", SS_ETCHEDHORZ, 24, 108, 412, 2, 0, v->normal},
 		{L"STATIC", L"", 0, 24, 122, 412, 46, ID_ESTADO, v->media},
-		{L"STATIC", texto, 0, 24, 176, 412, alto_ips, 0, v->normal},
+		{L"STATIC", L"Enviar por:", 0, 24, 176, 90, 22, 0, v->media},
+		{L"BUTTON", L"GPU", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 124, 176, 70, 22, ID_GPU, v->normal},
+		{L"BUTTON", L"CPU", BS_AUTORADIOBUTTON, 204, 176, 70, 22, ID_CPU, v->normal},
+		{L"STATIC",
+		 obs_encoder_get_display_name(CODIFICADOR)
+			 ? L"GPU: gasta menos procesador. Recomendado en este PC.\n"
+			   L"CPU: deja libre el codificador de la gráfica."
+			 : L"Este PC no tiene una NVIDIA con NVENC: se envía con el procesador.",
+		 0, 24, 204, 412, 44, 0, v->normal},
+		{L"STATIC", texto, WS_GROUP, 24, 256, 412, alto_ips, 0, v->normal},
 		{L"STATIC", L"En el otro PC: Fuentes → + → «NeoFX: recibir de otro PC» y elige este PC en la lista.\n\n"
 			    L"Una vez activado, el envío arranca solo cada vez que abras OBS.",
-		 0, 24, 180 + alto_ips, 412, 80, 0, v->normal},
-		{L"BUTTON", L"Buscar actualizaciones", WS_TABSTOP, 24, 272 + alto_ips, 160, 32, ID_ACTUALIZAR, v->normal},
-		{L"BUTTON", L"", BS_DEFPUSHBUTTON | WS_TABSTOP, 192, 272 + alto_ips, 140, 32, ID_BOTON, v->normal},
-		{L"BUTTON", L"Cerrar", WS_TABSTOP, 342, 272 + alto_ips, 94, 32, IDCANCEL, v->normal},
+		 0, 24, 260 + alto_ips, 412, 80, 0, v->normal},
+		{L"BUTTON", L"Buscar actualizaciones", WS_TABSTOP, 24, 352 + alto_ips, 160, 32, ID_ACTUALIZAR, v->normal},
+		{L"BUTTON", L"", BS_DEFPUSHBUTTON | WS_TABSTOP, 192, 352 + alto_ips, 140, 32, ID_BOTON, v->normal},
+		{L"BUTTON", L"Cerrar", WS_TABSTOP, 342, 352 + alto_ips, 94, 32, IDCANCEL, v->normal},
 	};
 	for (size_t i = 0; i < sizeof(piezas) / sizeof(piezas[0]); i++) {
 		HWND h = CreateWindowExW(0, piezas[i].clase, piezas[i].texto, WS_CHILD | WS_VISIBLE | piezas[i].estilo,
@@ -450,7 +583,9 @@ static void montar(HWND w, struct ventana *v)
 	}
 
 	/* El tamaño es el del contenido; centrada sobre OBS. */
-	RECT r = {0, 0, E(460), E(322 + alto_ips)}, padre;
+	CheckRadioButton(w, ID_GPU, ID_CPU, por_cpu ? ID_CPU : ID_GPU);
+	EnableWindow(GetDlgItem(w, ID_GPU), obs_encoder_get_display_name(CODIFICADOR) != NULL);
+	RECT r = {0, 0, E(460), E(402 + alto_ips)}, padre;
 	AdjustWindowRectEx(&r, (DWORD)GetWindowLongPtrW(w, GWL_STYLE), FALSE, (DWORD)GetWindowLongPtrW(w, GWL_EXSTYLE));
 	const int cx = r.right - r.left, cy = r.bottom - r.top;
 	HWND dueno = GetParent(w);
@@ -484,6 +619,9 @@ static INT_PTR CALLBACK al_dialogo(HWND w, UINT aviso, WPARAM wp, LPARAM lp)
 	case WM_COMMAND:
 		if (LOWORD(wp) == IDCANCEL) {
 			EndDialog(w, 0);
+		} else if (LOWORD(wp) == ID_GPU || LOWORD(wp) == ID_CPU) {
+			elegir_modo(LOWORD(wp) == ID_CPU);
+			refrescar(w, v);
 		} else if (LOWORD(wp) == ID_BOTON) {
 			if (hilo) {
 				enviar_parar();

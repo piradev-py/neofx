@@ -145,13 +145,23 @@ struct medida {
 	double peor_color; /* mayor diferencia, de 0 a 255 */
 };
 
+static int formato_esperado = VIDEO_FORMAT_NV12; /* UYVY en el modo CPU */
+
+static uint8_t luma(const struct obs_source_frame *f, int x, int y)
+{
+	const uint8_t *fila = f->data[0] + y * f->linesize[0];
+	return f->format == VIDEO_FORMAT_UYVY ? fila[x * 2 + 1] : fila[x];
+}
+
 static double diferencia_color(const struct obs_source_frame *f, int x, int y, const double *rgb)
 {
 	double yuv[3], peor = 0;
-	yuv[0] = f->data[0][y * f->linesize[0] + x] / 255.0;
-	const uint8_t *uv = f->data[1] + y / 2 * f->linesize[1] + (x & ~1);
+	yuv[0] = luma(f, x, y) / 255.0;
+	const bool junto = f->format == VIDEO_FORMAT_UYVY; /* U Y V Y */
+	const uint8_t *uv = junto ? f->data[0] + y * f->linesize[0] + (x & ~1) * 2
+				  : f->data[1] + y / 2 * f->linesize[1] + (x & ~1);
 	yuv[1] = uv[0] / 255.0;
-	yuv[2] = uv[1] / 255.0;
+	yuv[2] = uv[junto ? 2 : 1] / 255.0;
 	for (int i = 0; i < 3; i++) {
 		const float *m = f->color_matrix + i * 4;
 		const double v = 255.0 * (m[0] * yuv[0] + m[1] * yuv[1] + m[2] * yuv[2] + m[3]);
@@ -162,13 +172,13 @@ static double diferencia_color(const struct obs_source_frame *f, int x, int y, c
 
 static void mirar(struct medida *m, const struct obs_source_frame *f)
 {
-	if (f->width != CX || f->height != CY || f->format != VIDEO_FORMAT_NV12) {
+	if (f->width != CX || f->height != CY || (int)f->format != formato_esperado) {
 		m->mal_tamano++;
 		return;
 	}
 	int n = 0;
 	for (int i = 0; i < BITS; i++)
-		n |= (f->data[0][BLOQUE / 2 * f->linesize[0] + i * BLOQUE + BLOQUE / 2] > 128) << i;
+		n |= (luma(f, i * BLOQUE + BLOQUE / 2, BLOQUE / 2) > 128) << i;
 	const double ms = (os_gettime_ns() - dibujado[n]) / 1e6;
 	if (m->llegados) {
 		const int salto = (n - m->ultimo) & 0xFFFF;
@@ -244,6 +254,42 @@ static int soltar(obs_source_t *s)
 	while (obs_wait_for_destroy_queue())
 		;
 	return (int)(GetTickCount64() - antes);
+}
+
+/* El modo CPU: sin codificador de la grafica, mismas exigencias de imagen. */
+static void probar_cpu(void)
+{
+	calldata_t cd = {0};
+	enviar(false);
+	calldata_set_bool(&cd, "activar", true);
+	calldata_set_bool(&cd, "cpu", true);
+	proc_handler_call(obs_get_proc_handler(), "neofx_link_enviar", &cd);
+	comprobar(calldata_bool(&cd, "activo"), "cpu: el envio se activa");
+	formato_esperado = VIDEO_FORMAT_UYVY;
+	obs_data_t *a = obs_data_create();
+	obs_data_set_string(a, "ip", "127.0.0.1");
+	obs_source_t *r = obs_source_create("neofx_link_recibir", "receptor", a, NULL);
+	obs_data_release(a);
+	comprobar(recoger(r, 30, 8000).llegados == 30, "cpu: llega imagen al conectar");
+	const struct medida m = recoger(r, FOTOGRAMAS, 20000);
+	printf("       cpu: %d recibidos, %d perdidos, retardo medio %.1f ms, maximo %.1f ms, color +-%.0f\n",
+	       m.llegados, m.perdidos, m.llegados ? m.suma_ms / m.llegados : 0, m.max_ms, m.peor_color);
+	comprobar(!hay_codificador(), "cpu: no usa el codificador de la grafica");
+	comprobar(m.llegados == FOTOGRAMAS && !m.desordenados && !m.mal_tamano, "cpu: 600 fotogramas, en orden y en su formato");
+	comprobar(m.perdidos <= FOTOGRAMAS / 100, "cpu: se pierde el 1 % como mucho");
+	comprobar(m.peor_color <= 8, "cpu: los colores son correctos");
+	comprobar(m.max_ms < 250, "cpu: el retardo no se acumula");
+	soltar(r);
+	enviar(false);
+	calldata_set_bool(&cd, "activar", true);
+	calldata_set_bool(&cd, "cpu", false);
+	proc_handler_call(obs_get_proc_handler(), "neofx_link_enviar", &cd);
+	calldata_free(&cd);
+	formato_esperado = VIDEO_FORMAT_NV12;
+	r = crear_receptor("127.0.0.1");
+	comprobar(recoger(r, 30, 8000).llegados == 30, "al volver a GPU sigue funcionando");
+	soltar(r);
+	esperar_codificador(false, 3000);
 }
 
 /* ---------- Sincronía ----------
@@ -549,7 +595,25 @@ static void probar_basura(void)
 			p[16 + i] = (uint8_t)rand();
 		memcpy(p + 16, "\0\0\0\1\x65", 5); /* parece una imagen completa */
 	}
+	/* Modo CPU: tamanos imposibles y datos al azar que parecen una imagen. */
+	static uint8_t corrupto_cpu[8 + 3 * (16 + 4096)] = "NFXL\3\0\0\0";
+	p = corrupto_cpu + 8;
+	for (int k = 0; k < 3; k++, p += 16 + 4096) {
+		const uint32_t tam = 4096, completa = 1;
+		memcpy(p, &tam, 4);
+		memcpy(p + 4, &completa, 4);
+		for (int i = 0; i < 4096; i++)
+			p[16 + i] = (uint8_t)rand();
+		const uint16_t ancho = k ? 640 : 65535, alto = k ? 368 : 65535;
+		memcpy(p + 16, &ancho, 2);
+		memcpy(p + 18, &alto, 2);
+		p[24] = 1;            /* progresiva */
+		p[26] = 368 / 16;     /* las franjas que corresponden */
+		if (k == 2)
+			memset(p + 27, 0, 4 * 23); /* franjas vacias: llega a descomprimirse */
+	}
 	bool conecta = escucha != INVALID_SOCKET;
+	conecta = conecta && mandar_falso(escucha, corrupto_cpu, sizeof(corrupto_cpu));
 	conecta = conecta && mandar_falso(escucha, marca_mala, 8);
 	conecta = conecta && mandar_falso(escucha, version_mala, 8);
 	conecta = conecta && mandar_falso(escucha, imposible, sizeof(imposible));
@@ -679,6 +743,8 @@ int main(int argc, char **argv)
 	esperar_codificador(false, 3000);
 	probar_opciones();
 	esperar_codificador(false, 3000);
+
+	probar_cpu();
 
 	probar_atasco();
 	probar_basura();

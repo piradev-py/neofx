@@ -70,6 +70,31 @@ Barridos, cortina, puertas, círculo, ola, fluido, pintura y glitch.
 
 <br>
 
+## 🔗 NeoFX Link: juega en un PC, emite en otro
+
+¿Tienes un PC para jugar y otro para el directo? **NeoFX Link** manda el vídeo y el sonido de uno a otro por tu red de casa, sin capturadora.
+
+**Más ligero que NDI: un poco menos de procesador y un 40 % menos de red.** Usa el codificador NVENC de tu NVIDIA; la carga total de la gráfica queda prácticamente igual.<br>
+<sub>Medido en un solo equipo, con OBS 33.0.3 y DistroAV, una pasada de un minuto por caso.</sub>
+
+- 📡 **Sin escribir direcciones**: eliges el PC de juego por su nombre en una lista (o escribes su IP).
+- ⚡ **Se activa una vez**: después arranca solo cada vez que abres OBS.
+- 🎚️ **Audio a tu gusto**: junto al vídeo o en una fuente independiente, con retraso ajustable para cuadrarlo.
+- 🔔 **Se actualiza con un botón**.
+
+<p><a href="https://github.com/piradev-py/neofx/releases?q=NeoFX+Link"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20DESCARGAR-NeoFX%20Link-5fe0ff?style=for-the-badge&labelColor=1a0f33" alt="Descargar NeoFX Link"></a></p>
+
+| Paso | Qué hacer |
+|:-:|---|
+| **1** | Instálalo en **los dos PC**, con OBS cerrado. Es un instalador aparte del de NeoFX. |
+| **2** | En el PC de juego: **Herramientas** → *NeoFX: enviar a otro PC* → **Activar el envío**. |
+| **3** | En el PC de directo: **Fuentes** → **+** → *NeoFX: recibir de otro PC* y elige la señal. |
+
+> [!NOTE]
+> Necesitas OBS Studio 33 o posterior en los dos PC, una gráfica **NVIDIA** en el de juego y la red de Windows marcada como **privada**. Está probado **por cable**; por wifi todavía no.
+
+<br>
+
 ## 🚀 Instálalo en 3 pasos
 
 | Paso | Qué hacer |
@@ -118,6 +143,14 @@ Medio minuto cada uno. Pulsa la imagen y se abre en YouTube.
 
 ## 📝 Novedades
 
+### 0.9.2
+
+- 🔘 **Actualizar con un botón**: NeoFX descarga la versión nueva, cierra OBS con tu permiso y la instala.
+- 🔗 **Llega NeoFX Link**, con instalador propio: vídeo y sonido de un PC a otro.
+
+<details>
+<summary><b>Versiones anteriores</b></summary>
+
 ### 0.9.1
 
 - 🆕 **Modo Mover**: cambia tu cámara (o cualquier fuente) de sitio con una animación y la deja allí, sin fondo ni marco. Perfecto si en cada juego la cámara tapa algo distinto.
@@ -125,9 +158,6 @@ Medio minuto cada uno. Pulsa la imagen y se abre en YouTube.
 - ✨ **Cada escena recuerda su colocación**: con *Guardar esta posición*, Charlar, Reaccionar y Mover guardan una posición distinta en cada escena (por ejemplo, una para Game y otra para LOL).
 - ✨ **Animaciones más naturales**: los movimientos salen rápidos y frenan suavemente al llegar.
 - 🔔 **Aviso de versión nueva**: al abrir OBS, NeoFX te avisa mientras haya una actualización sin instalar.
-
-<details>
-<summary><b>Versiones anteriores</b></summary>
 
 ### 0.9.0
 

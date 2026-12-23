@@ -93,6 +93,11 @@ Barridos, cortina, puertas, círculo, ola, fluido, pintura y glitch.
 | **2** | En el PC de juego: **Herramientas** → *NeoFX: enviar a otro PC* → elige **GPU** o **CPU** → **Activar el envío**. |
 | **3** | En el PC de directo: **Fuentes** → **+** → *NeoFX: recibir de otro PC* y elige la señal. |
 
+> [!TIP]
+> ¿Sale un aviso azul de Windows al instalar? Es porque el instalador no está firmado. Pulsa **«Más información» → «Ejecutar de todas formas»**.
+
+<p align="center"><img src="docs/aviso-windows.png" alt="Si sale el aviso azul de Windows: pulsa «Más información» y después «Ejecutar de todas formas»" width="720"></p>
+
 > [!NOTE]
 > Necesitas OBS Studio 33 o posterior en los dos PC y la red de Windows marcada como **privada**. El modo GPU pide una gráfica **NVIDIA** en el PC de juego; el modo CPU, un procesador con AVX2 (de 2013 en adelante). Está probado **por cable** y con NVIDIA; por wifi, y en PC sin NVIDIA, todavía no.
 
@@ -108,6 +113,8 @@ Barridos, cortina, puertas, círculo, ola, fluido, pintura y glitch.
 
 > [!NOTE]
 > Windows puede mostrar un aviso azul (SmartScreen) porque el instalador no está firmado. Pulsa **«Más información» → «Ejecutar de todas formas»**.
+
+<p align="center"><img src="docs/aviso-windows.png" alt="Si sale el aviso azul de Windows: pulsa «Más información» y después «Ejecutar de todas formas»" width="720"></p>
 
 <br>
 

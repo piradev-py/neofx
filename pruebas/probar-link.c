@@ -319,6 +319,122 @@ static void probar_sincronia(void)
 	soltar(r);
 }
 
+/* Retraso manual y audio aparte. Lo grabado de verdad se mide con NFX_PAPEL (dos procesos). */
+static void probar_opciones(void)
+{
+	obs_source_t *audio = obs_source_create("neofx_link_audio", "audio", NULL, NULL);
+	obs_source_t *r = crear_receptor("127.0.0.1");
+	obs_data_t *a = obs_data_create();
+	obs_data_set_int(a, "retraso", 300);
+	obs_source_update(r, a);
+	obs_data_release(a);
+	recoger(r, 90, 8000);
+	n_pitidos = 0;
+	obs_source_add_audio_capture_callback(audio, al_oir, NULL);
+	int n = 0;
+	bool antes = true;
+	const ULONGLONG fin = GetTickCount64() + 5000;
+	while (GetTickCount64() < fin) {
+		struct obs_source_frame *f = obs_source_get_frame(r);
+		if (f) {
+			const bool blanco = f->data[0][328 * f->linesize[0] + 960] > 128;
+			if (blanco && !antes && n < MARCAS)
+				visto[n++] = os_gettime_ns();
+			antes = blanco;
+			obs_source_release_frame(r, f);
+		}
+		Sleep(1);
+	}
+	obs_source_remove_audio_capture_callback(audio, al_oir, NULL);
+	double antelacion = 1e9;
+	for (int i = 0; i < n; i++)
+		for (int k = 0; k < n_pitidos; k++) {
+			const double ms = ((double)visto[i] - (double)oido[k]) / 1e6;
+			if (fabs(ms) < 500)
+				antelacion = fmin(antelacion, ms);
+		}
+	printf("       %ld pitidos por la fuente aparte; con 300 ms de retraso la imagen llega %.0f ms despues\n",
+	       n_pitidos, antelacion);
+	comprobar(n_pitidos >= 3, "el audio sale por la fuente aparte");
+	comprobar(antelacion > 260 && antelacion < 340, "el retraso manual retrasa la imagen y no el sonido");
+	soltar(r);
+	soltar(audio);
+}
+
+/* Lo que saldria grabado: hora de cada destello en el video de OBS y de cada pitido en su mezcla. */
+static uint64_t g_destellos[64], g_pitidos[64];
+static volatile LONG g_nd, g_np;
+
+static void al_fotograma(void *p, struct video_data *f)
+{
+	static bool antes = true;
+	(void)p;
+	const bool blanco = f->data[0][328 * f->linesize[0] + 960] > 128;
+	if (blanco && !antes && g_nd < 64)
+		g_destellos[g_nd++] = f->timestamp;
+	antes = blanco;
+}
+
+static void al_mezclar(void *p, size_t pista, struct audio_data *d)
+{
+	static uint64_t ultimo;
+	(void)p;
+	(void)pista;
+	const float *m = (const float *)d->data[0];
+	for (uint32_t i = 0; i < d->frames; i++) {
+		if (fabsf(m[i]) < 0.1f)
+			continue;
+		const uint64_t t = d->timestamp + i * 1000000000ULL / 48000;
+		if (t > ultimo + 500000000ULL && g_np < 64)
+			g_pitidos[g_np++] = t;
+		ultimo = t;
+	}
+}
+
+static void medir_grabado(obs_source_t *r, int retraso, const char *que)
+{
+	obs_data_t *a = obs_data_create();
+	obs_data_set_int(a, "retraso", retraso);
+	obs_source_update(r, a);
+	obs_data_release(a);
+	Sleep(4000);
+	g_nd = g_np = 0;
+	Sleep(8000);
+	double suma = 0;
+	int n = 0;
+	for (int i = 0; i < g_nd; i++)
+		for (int k = 0; k < g_np; k++) {
+			const double ms = ((double)g_pitidos[k] - (double)g_destellos[i]) / 1e6;
+			if (fabs(ms) < 500) {
+				suma += ms;
+				n++;
+			}
+		}
+	printf("GRABADO %s, retraso %d ms: el sonido va %.0f ms despues de la imagen (%d parejas)\n", que, retraso,
+	       n ? suma / n : 0, n);
+}
+
+static void papel_receptor(void)
+{
+	obs_add_raw_video_callback(NULL, al_fotograma, NULL);
+	audio_output_connect(obs_get_audio(), 0, NULL, al_mezclar, NULL);
+	for (int aparte = 0; aparte < 2; aparte++) {
+		obs_source_t *audio = aparte ? obs_source_create("neofx_link_audio", "audio", NULL, NULL) : NULL;
+		obs_source_t *r = crear_receptor("127.0.0.1");
+		obs_set_output_source(0, r);
+		if (audio)
+			obs_set_output_source(1, audio);
+		const char *que = aparte ? "audio aparte" : "todo en una";
+		medir_grabado(r, 0, que);
+		medir_grabado(r, 300, que);
+		obs_set_output_source(0, NULL);
+		obs_set_output_source(1, NULL);
+		soltar(r);
+		if (audio)
+			soltar(audio);
+	}
+}
+
 /* ---------- Un emisor falso, que manda basura ---------- */
 
 static SOCKET escuchar(void)
@@ -465,8 +581,18 @@ int main(int argc, char **argv)
 	}
 	obs_post_load_modules();
 	obs_register_source(&info_patron);
+	const char *papel = getenv("NFX_PAPEL");
+	if (papel && !strcmp(papel, "receptor")) {
+		papel_receptor();
+		return 0;
+	}
 	obs_source_t *patron = obs_source_create("patron", "patron", NULL, NULL);
 	obs_set_output_source(0, patron);
+	if (papel && !strcmp(papel, "emisor")) {
+		enviar(true);
+		Sleep(70000);
+		return 0;
+	}
 
 	comprobar(enviar(true), "el envio se activa");
 	Sleep(500);
@@ -499,6 +625,8 @@ int main(int argc, char **argv)
 	esperar_codificador(false, 3000);
 
 	probar_sincronia();
+	esperar_codificador(false, 3000);
+	probar_opciones();
 	esperar_codificador(false, 3000);
 
 	probar_atasco();

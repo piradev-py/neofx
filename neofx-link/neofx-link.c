@@ -9,7 +9,7 @@ __declspec(dllimport) void obs_frontend_add_tools_menu_item(const char *nombre, 
 __declspec(dllimport) void obs_frontend_add_event_callback(void (*f)(int, void *), void *param);
 
 extern struct obs_output_info info_salida;
-extern struct obs_source_info info_recibir;
+extern struct obs_source_info info_recibir, info_audio;
 void enviar_menu(void *p);
 void enviar_parar(void);
 void enviar_proc(void *p, calldata_t *cd);
@@ -36,6 +36,7 @@ bool obs_module_load(void)
 		return false;
 	obs_register_output(&info_salida);
 	obs_register_source(&info_recibir);
+	obs_register_source(&info_audio);
 	proc_handler_add(obs_get_proc_handler(), "void neofx_link_enviar(in bool activar, out bool activo)",
 			 enviar_proc, NULL);
 	obs_frontend_add_tools_menu_item("NeoFX: enviar a otro PC", enviar_menu, NULL);

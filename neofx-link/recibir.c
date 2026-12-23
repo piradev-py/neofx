@@ -12,6 +12,7 @@ struct receptor {
 	obs_source_t *fuente;
 	HANDLE hilo;
 	volatile LONG parar;
+	volatile LONG retraso_ms; /* el que pide la persona para la imagen */
 	char ip[64]; /* solo cambia con el hilo parado */
 	SRWLOCK cerrojo;
 	const char *aviso; /* protegida por `cerrojo` */
@@ -20,7 +21,14 @@ struct receptor {
 /* Se suma a las horas del emisor. Sin esto, si los relojes de los dos PC coincidieran por menos de 2 s, OBS las
  * tomaría por horas de este PC y descuadraría el audio. */
 #define DESPLAZA (1ULL << 60)
-#define MAX_ESPERA 30 /* imágenes: medio segundo a 60 fps */
+#define MAX_RETRASO 1000 /* ms, el manual */
+#define MAX_AUTO 30      /* imágenes: medio segundo a 60 fps */
+#define MAX_ESPERA 160   /* MAX_AUTO y, además, MAX_RETRASO a 120 fps */
+
+/* Si existe la fuente «audio de otro PC», el sonido sale por ella y no por la de vídeo.
+ * shortcut: una sola (la última creada); con dos PC emisores a la vez haría falta elegirla en cada receptor. */
+static SRWLOCK audio_cerrojo = SRWLOCK_INIT;
+static obs_source_t *audio_aparte;
 
 /* OBS reproduce lo que se escucha en directo en cuanto llega, y el sonido llega más tarde que la imagen.
  * Así que la imagen espera: se guardan comprimidas tantas como haga falta, y entra una por cada una que sale,
@@ -43,7 +51,7 @@ static void medir_retraso(struct espera *e, int64_t hora_audio)
 	if (++e->audios != 10 && e->audios < 100) /* pronto al empezar y luego cada 2 s */
 		return;
 	const int64_t n = (e->peor + e->intervalo / 2) / e->intervalo;
-	e->retener = n < MAX_ESPERA ? (int)n : MAX_ESPERA - 1;
+	e->retener = n < MAX_AUTO ? (int)n : MAX_AUTO - 1;
 	e->peor = 0;
 	e->audios = 10;
 }
@@ -62,7 +70,9 @@ static void entregar_audio(struct receptor *r, const uint8_t *datos, uint32_t ta
 				     .format = AUDIO_FORMAT_16BIT,
 				     .samples_per_sec = AUDIO_HZ,
 				     .timestamp = hora_obs(hora_us)};
-	obs_source_output_audio(r->fuente, &a);
+	AcquireSRWLockShared(&audio_cerrojo);
+	obs_source_output_audio(audio_aparte ? audio_aparte : r->fuente, &a);
+	ReleaseSRWLockShared(&audio_cerrojo);
 }
 
 
@@ -116,11 +126,13 @@ static AVCodecContext *abrir_descompresor(void)
 	return c;
 }
 
-static bool entregar(struct receptor *r, const AVFrame *f, int64_t hora_us)
+static bool entregar(struct receptor *r, const AVFrame *f, int64_t hora_us, int64_t retraso_us)
 {
 	struct obs_source_frame o = {.width = (uint32_t)f->width,
 				     .height = (uint32_t)f->height,
-				     .timestamp = hora_obs(hora_us),
+				     /* OBS coloca el sonido según esta hora: sin sumar el retraso manual,
+				      * el sonido se iría con la imagen y no serviría de nada. */
+				     .timestamp = hora_obs(hora_us + retraso_us),
 				     .full_range = f->color_range == AVCOL_RANGE_JPEG};
 	switch (f->format) {
 	case AV_PIX_FMT_NV12:
@@ -204,7 +216,10 @@ static void recibir(struct receptor *r, SOCKET s)
 		if (!guardado)
 			break;
 		e.cola[(e.primero + e.n++) % MAX_ESPERA] = guardado;
-		while (e.n > e.retener) {
+		int manual = e.intervalo ? (int)((r->retraso_ms * 1000LL + e.intervalo / 2) / e.intervalo) : 0;
+		if (manual > MAX_ESPERA - MAX_AUTO)
+			manual = MAX_ESPERA - MAX_AUTO;
+		while (e.n > e.retener + manual) {
 			AVPacket **sale = &e.cola[e.primero];
 			avcodec_send_packet(c, *sale); /* si viene dañado, se sigue hasta la siguiente imagen completa */
 			av_packet_free(sale);
@@ -222,7 +237,7 @@ static void recibir(struct receptor *r, SOCKET s)
 					copia->height = f->height;
 					ver = copia;
 				}
-				if (!entregar(r, ver, f->pts)) {
+				if (!entregar(r, ver, f->pts, manual * e.intervalo)) {
 					avisar(r, "El otro PC envía un formato de color que no se puede mostrar.");
 					continue;
 				}
@@ -282,6 +297,8 @@ static void fuente_actualizar(void *datos, obs_data_t *ajustes)
 {
 	struct receptor *r = datos;
 	const char *ip = obs_data_get_string(ajustes, "ip");
+	const long long ms = obs_data_get_int(ajustes, "retraso");
+	InterlockedExchange(&r->retraso_ms, ms < 0 ? 0 : ms > MAX_RETRASO ? MAX_RETRASO : (LONG)ms);
 	if (!strncmp(r->ip, ip, sizeof(r->ip) - 1))
 		return;
 	detener(r);
@@ -325,6 +342,8 @@ static obs_properties_t *fuente_propiedades(void *datos)
 	struct receptor *r = datos;
 	obs_properties_t *p = obs_properties_create();
 	obs_properties_add_text(p, "ip", "IP del otro PC", OBS_TEXT_DEFAULT);
+	obs_property_t *retraso = obs_properties_add_int_slider(p, "retraso", "Retraso del vídeo", 0, MAX_RETRASO, 5);
+	obs_property_int_set_suffix(retraso, " ms");
 	if (r) {
 		AcquireSRWLockShared(&r->cerrojo);
 		if (r->aviso)
@@ -344,4 +363,50 @@ struct obs_source_info info_recibir = {
 	.destroy = fuente_destruir,
 	.update = fuente_actualizar,
 	.get_properties = fuente_propiedades,
+};
+
+/* La fuente de audio no conecta con nada: solo presta su sitio en el mezclador. */
+static const char *audio_nombre(void *p)
+{
+	(void)p;
+	return "NeoFX: audio de otro PC";
+}
+
+static void *audio_crear(obs_data_t *ajustes, obs_source_t *fuente)
+{
+	(void)ajustes;
+	AcquireSRWLockExclusive(&audio_cerrojo);
+	audio_aparte = fuente;
+	ReleaseSRWLockExclusive(&audio_cerrojo);
+	return fuente;
+}
+
+static void audio_destruir(void *fuente)
+{
+	AcquireSRWLockExclusive(&audio_cerrojo);
+	if (audio_aparte == fuente)
+		audio_aparte = NULL;
+	ReleaseSRWLockExclusive(&audio_cerrojo);
+}
+
+static obs_properties_t *audio_propiedades(void *datos)
+{
+	(void)datos;
+	obs_properties_t *p = obs_properties_create();
+	obs_properties_add_text(p, "info",
+				"Aquí llega el sonido de «NeoFX: recibir de otro PC», que tiene que estar en OBS. "
+				"Ponla en las escenas donde quieras oírlo.",
+				OBS_TEXT_INFO);
+	return p;
+}
+
+struct obs_source_info info_audio = {
+	.id = "neofx_link_audio",
+	.type = OBS_SOURCE_TYPE_INPUT,
+	.output_flags = OBS_SOURCE_AUDIO | OBS_SOURCE_DO_NOT_DUPLICATE,
+	.icon_type = OBS_ICON_TYPE_AUDIO_INPUT,
+	.get_name = audio_nombre,
+	.create = audio_crear,
+	.destroy = audio_destruir,
+	.get_properties = audio_propiedades,
 };

@@ -74,9 +74,10 @@ Barridos, cortina, puertas, círculo, ola, fluido, pintura y glitch.
 
 ¿Tienes un PC para jugar y otro para el directo? **NeoFX Link** manda el vídeo y el sonido de uno a otro por tu red de casa, sin capturadora.
 
-**Más ligero que NDI: un poco menos de procesador y un 40 % menos de red.** Usa el codificador NVENC de tu NVIDIA; la carga total de la gráfica queda prácticamente igual.<br>
+**En modo GPU, más ligero que NDI: un poco menos de procesador y un 40 % menos de red.** Usa el codificador NVENC de tu NVIDIA; la carga total de la gráfica queda prácticamente igual.<br>
 <sub>Medido en un solo equipo, con OBS 33.0.3 y DistroAV, una pasada de un minuto por caso.</sub>
 
+- 🔀 **Dos modos, a elegir**: **GPU** (gasta menos red y menos CPU en OBS) o **CPU** (deja libre NVENC, por ejemplo para grabar en el PC de juego).
 - 📡 **Sin escribir direcciones**: eliges el PC de juego por su nombre en una lista (o escribes su IP).
 - ⚡ **Se activa una vez**: después arranca solo cada vez que abres OBS.
 - 🎚️ **Audio a tu gusto**: junto al vídeo o en una fuente independiente, con retraso ajustable para cuadrarlo.
@@ -87,11 +88,11 @@ Barridos, cortina, puertas, círculo, ola, fluido, pintura y glitch.
 | Paso | Qué hacer |
 |:-:|---|
 | **1** | Instálalo en **los dos PC**, con OBS cerrado. Es un instalador aparte del de NeoFX. |
-| **2** | En el PC de juego: **Herramientas** → *NeoFX: enviar a otro PC* → **Activar el envío**. |
+| **2** | En el PC de juego: **Herramientas** → *NeoFX: enviar a otro PC* → elige **GPU** o **CPU** → **Activar el envío**. |
 | **3** | En el PC de directo: **Fuentes** → **+** → *NeoFX: recibir de otro PC* y elige la señal. |
 
 > [!NOTE]
-> Necesitas OBS Studio 33 o posterior en los dos PC, una gráfica **NVIDIA** en el de juego y la red de Windows marcada como **privada**. Está probado **por cable**; por wifi todavía no.
+> Necesitas OBS Studio 33 o posterior en los dos PC y la red de Windows marcada como **privada**. El modo GPU pide una gráfica **NVIDIA** en el PC de juego; el modo CPU, un procesador con AVX2 (de 2013 en adelante). Está probado **por cable** y con NVIDIA; por wifi, y en PC sin NVIDIA, todavía no.
 
 <br>
 

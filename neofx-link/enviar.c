@@ -4,11 +4,18 @@
  * paquetes en su propio hilo, que nunca espera a la red: solo los copia a una cola corta. */
 #include "red.h"
 #include <media-io/audio-io.h>
+#include <sys/stat.h>
+#include <util/platform.h>
 #include <stdio.h>
 
 #define CODIFICADOR "obs_nvenc_h264_tex"
 #define COLA 8
 #define COLA_AUDIO 16 /* trozos de unos 21 ms */
+#define CADENA2(x) #x
+#define CADENA(x) CADENA2(x)
+
+HANDLE estilos_poner(ULONG_PTR *activo); /* en aviso.c */
+void estilos_quitar(HANDLE ctx, ULONG_PTR activo);
 
 struct paquete {
 	struct cabecera c;
@@ -25,6 +32,7 @@ static HANDLE hay_paquete, hilo;
 static SOCKET escucha = INVALID_SOCKET;
 static volatile LONG parar, fallo;
 static char receptor[INET_ADDRSTRLEN]; /* protegida por `cerrojo`; vacía si no hay nadie */
+static const wchar_t *volatile ultimo_error; /* lo que la ventana enseña en rojo */
 
 /* Con `cerrojo` tomado. */
 static void vaciar(void)
@@ -162,8 +170,11 @@ static void atender(SOCKET s)
 	if (!obs_output_start(salida)) {
 		const char *error = obs_encoder_get_last_error(codificador);
 		blog(LOG_ERROR, "[neofx-link] no arranca el codificador: %s", error ? error : "sin detalle");
+		ultimo_error = L"No arranca el codificador de la gráfica. El registro de OBS dice por qué.";
 		Sleep(1000); /* el receptor reintenta; que no sea sin pausa */
 	}
+	else
+		ultimo_error = NULL;
 	/* La pista 1: lo mismo que se oiría al emitir desde este PC. */
 	const struct audio_convert_info formato = {AUDIO_HZ, AUDIO_FORMAT_16BIT, SPEAKERS_STEREO, false};
 	const bool con_audio = obs_output_active(salida) &&
@@ -252,8 +263,7 @@ void enviar_parar(void)
 	escucha = INVALID_SOCKET;
 }
 
-/* NULL si queda a la espera; si no, por qué no se puede. */
-static const wchar_t *enviar_activar(void)
+static const wchar_t *abrir_envio(void)
 {
 	if (hilo)
 		return NULL;
@@ -274,6 +284,40 @@ static const wchar_t *enviar_activar(void)
 	hay_paquete = CreateEventW(NULL, FALSE, FALSE, NULL);
 	hilo = CreateThread(NULL, 0, servidor, NULL, 0, NULL);
 	return NULL;
+}
+
+/* NULL si queda a la espera; si no, por qué no se puede. */
+static const wchar_t *enviar_activar(void)
+{
+	ultimo_error = abrir_envio();
+	return ultimo_error;
+}
+
+/* Como en NDI: lo que se activó en el menú sigue activado al volver a abrir OBS. */
+static void recordar(bool activo)
+{
+	char *carpeta = obs_module_config_path("");
+	char *ruta = obs_module_config_path("enviar.txt");
+	if (carpeta && ruta) {
+		os_mkdirs(carpeta);
+		if (activo)
+			os_quick_write_utf8_file(ruta, "1", 1, false);
+		else
+			os_unlink(ruta);
+	}
+	bfree(carpeta);
+	bfree(ruta);
+}
+
+void enviar_restaurar(void)
+{
+	char *ruta = obs_module_config_path("enviar.txt");
+	if (ruta && os_file_exists(ruta)) {
+		const wchar_t *error = enviar_activar(); /* sin ventanas al arrancar: queda en el registro */
+		blog(error ? LOG_WARNING : LOG_INFO, "[neofx-link] envío %s",
+		     error ? "no se ha podido reactivar" : "activado solo");
+	}
+	bfree(ruta);
 }
 
 /* Para las pruebas, que no tienen menú. */
@@ -305,33 +349,170 @@ static void mis_ips(wchar_t *texto, size_t n)
 	freeaddrinfo(lista);
 }
 
+/* ---------- La ventana de Herramientas ---------- */
+
+#define VERDE RGB(22, 140, 60)
+#define NARANJA RGB(200, 110, 0)
+#define ROJO RGB(200, 30, 30)
+enum { ID_ESTADO = 101, ID_BOTON };
+
+struct ventana {
+	HFONT normal, grande, media;
+	HICON logo;
+	COLORREF color;
+	wchar_t estado[256];
+};
+
+/* Pone el estado, su color y el texto del botón; se llama al abrir y cada medio segundo. */
+static void refrescar(HWND w, struct ventana *v)
+{
+	wchar_t estado[256];
+	const wchar_t *error = ultimo_error;
+	COLORREF color = NARANJA;
+	AcquireSRWLockShared(&cerrojo);
+	if (error) {
+		_snwprintf(estado, 255, L"●  Error: %ls", error);
+		color = ROJO;
+	} else if (!hilo) {
+		wcscpy(estado, L"●  Envío parado");
+	} else if (receptor[0]) {
+		_snwprintf(estado, 255, L"●  En línea: enviando a %hs", receptor);
+		color = VERDE;
+	} else {
+		wcscpy(estado, L"●  Esperando al otro PC");
+	}
+	ReleaseSRWLockShared(&cerrojo);
+	estado[255] = 0;
+	if (color == v->color && !wcscmp(estado, v->estado))
+		return; /* sin cambios no se repinta, para que no parpadee */
+	v->color = color;
+	wcscpy(v->estado, estado);
+	SetDlgItemTextW(w, ID_ESTADO, estado);
+	SetDlgItemTextW(w, ID_BOTON, hilo ? L"Parar el envío" : L"Activar el envío");
+}
+
+static void montar(HWND w, struct ventana *v)
+{
+	HDC dc = GetDC(w);
+	const int ppp = GetDeviceCaps(dc, LOGPIXELSY);
+	ReleaseDC(w, dc);
+#define E(x) MulDiv((x), ppp, 96)
+	v->normal = CreateFontW(-E(14), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+	v->media = CreateFontW(-E(16), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+	v->grande = CreateFontW(-E(24), 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+
+	/* El logo va en la carpeta de datos del plugin. */
+	char *ruta = obs_module_file("neofx.ico");
+	wchar_t ruta_w[MAX_PATH];
+	if (ruta && MultiByteToWideChar(CP_UTF8, 0, ruta, -1, ruta_w, MAX_PATH))
+		v->logo = LoadImageW(NULL, ruta_w, IMAGE_ICON, E(72), E(72), LR_LOADFROMFILE);
+	bfree(ruta);
+
+	wchar_t ips[512], texto[768];
+	mis_ips(ips, 512);
+	_snwprintf(texto, 767, L"IP de este PC:\n%ls", ips);
+	texto[767] = 0;
+	int lineas = 1;
+	for (const wchar_t *p = texto; *p; p++)
+		lineas += *p == L'\n';
+	const int alto_ips = lineas * 20;
+
+	const struct {
+		const wchar_t *clase, *texto;
+		DWORD estilo;
+		int x, y, cx, cy, id;
+		HFONT fuente;
+	} piezas[] = {
+		{L"STATIC", L"", SS_ICON, 24, 20, 72, 72, 0, v->normal},
+		{L"STATIC", L"NeoFX Link", 0, 112, 26, 320, 34, 0, v->grande},
+		{L"STATIC", L"Versión " CADENA(NEOFX_VER) L"  ·  Pira Gaming", 0, 112, 62, 320, 22, 0, v->normal},
+		{L"STATIC", L"", SS_ETCHEDHORZ, 24, 108, 412, 2, 0, v->normal},
+		{L"STATIC", L"", 0, 24, 122, 412, 46, ID_ESTADO, v->media},
+		{L"STATIC", texto, 0, 24, 176, 412, alto_ips, 0, v->normal},
+		{L"STATIC", L"En el otro PC: Fuentes → + → «NeoFX: recibir de otro PC» y escribe esa IP.\n\n"
+			    L"Una vez activado, el envío arranca solo cada vez que abras OBS.",
+		 0, 24, 180 + alto_ips, 412, 80, 0, v->normal},
+		{L"BUTTON", L"", BS_DEFPUSHBUTTON | WS_TABSTOP, 192, 272 + alto_ips, 140, 32, ID_BOTON, v->normal},
+		{L"BUTTON", L"Cerrar", WS_TABSTOP, 342, 272 + alto_ips, 94, 32, IDCANCEL, v->normal},
+	};
+	for (size_t i = 0; i < sizeof(piezas) / sizeof(piezas[0]); i++) {
+		HWND h = CreateWindowExW(0, piezas[i].clase, piezas[i].texto, WS_CHILD | WS_VISIBLE | piezas[i].estilo,
+					 E(piezas[i].x), E(piezas[i].y), E(piezas[i].cx), E(piezas[i].cy), w,
+					 (HMENU)(INT_PTR)piezas[i].id, NULL, NULL);
+		SendMessageW(h, WM_SETFONT, (WPARAM)piezas[i].fuente, FALSE);
+		if (piezas[i].estilo == SS_ICON)
+			SendMessageW(h, STM_SETICON, (WPARAM)v->logo, 0);
+	}
+
+	/* El tamaño es el del contenido; centrada sobre OBS. */
+	RECT r = {0, 0, E(460), E(322 + alto_ips)}, padre;
+	AdjustWindowRectEx(&r, (DWORD)GetWindowLongPtrW(w, GWL_STYLE), FALSE, (DWORD)GetWindowLongPtrW(w, GWL_EXSTYLE));
+	const int cx = r.right - r.left, cy = r.bottom - r.top;
+	HWND dueno = GetParent(w);
+	if (!dueno || !GetWindowRect(dueno, &padre))
+		SystemParametersInfoW(SPI_GETWORKAREA, 0, &padre, 0);
+	SetWindowPos(w, NULL, (padre.left + padre.right - cx) / 2, (padre.top + padre.bottom - cy) / 2, cx, cy,
+		     SWP_NOZORDER);
+#undef E
+}
+
+static INT_PTR CALLBACK al_dialogo(HWND w, UINT aviso, WPARAM wp, LPARAM lp)
+{
+	struct ventana *v = (struct ventana *)GetWindowLongPtrW(w, DWLP_USER);
+	switch (aviso) {
+	case WM_INITDIALOG:
+		v = (struct ventana *)lp;
+		SetWindowLongPtrW(w, DWLP_USER, (LONG_PTR)v);
+		montar(w, v);
+		refrescar(w, v);
+		SetTimer(w, 1, 500, NULL);
+		return TRUE;
+	case WM_TIMER:
+		refrescar(w, v);
+		return TRUE;
+	case WM_CTLCOLORDLG:
+		return (INT_PTR)GetStockObject(WHITE_BRUSH);
+	case WM_CTLCOLORSTATIC:
+		SetBkMode((HDC)wp, TRANSPARENT);
+		SetTextColor((HDC)wp, v && GetDlgCtrlID((HWND)lp) == ID_ESTADO ? v->color : RGB(30, 30, 30));
+		return (INT_PTR)GetStockObject(WHITE_BRUSH);
+	case WM_COMMAND:
+		if (LOWORD(wp) == IDCANCEL) {
+			EndDialog(w, 0);
+		} else if (LOWORD(wp) == ID_BOTON) {
+			if (hilo) {
+				enviar_parar();
+				ultimo_error = NULL;
+				recordar(false);
+			} else if (!enviar_activar()) {
+				recordar(true);
+			}
+			refrescar(w, v);
+		}
+		return TRUE;
+	}
+	return FALSE;
+}
+
 void enviar_menu(void *p)
 {
 	(void)p;
-	const wchar_t *titulo = L"NeoFX: enviar a otro PC";
-	HWND ventana = GetActiveWindow();
-	wchar_t ips[512], estado[128], texto[1024];
-	mis_ips(ips, 512);
-	if (hilo) {
-		AcquireSRWLockShared(&cerrojo);
-		if (receptor[0])
-			_snwprintf(estado, 128, L"Enviando a %hs", receptor);
-		else
-			wcscpy(estado, L"Esperando al otro PC");
-		ReleaseSRWLockShared(&cerrojo);
-	} else {
-		wcscpy(estado, L"El envío está parado");
-	}
-	_snwprintf(texto, 1024, L"%ls.\n\nIP de este PC:\n%ls\n%ls", estado, ips,
-		   hilo ? L"¿Parar el envío?" : L"¿Activar el envío?");
-	texto[1023] = 0;
-	if (MessageBoxW(ventana, texto, titulo, MB_YESNO | MB_ICONQUESTION) != IDYES)
-		return;
-	if (hilo) {
-		enviar_parar();
-		return;
-	}
-	const wchar_t *error = enviar_activar();
-	if (error)
-		MessageBoxW(ventana, error, titulo, MB_OK | MB_ICONWARNING);
+	/* Un diálogo vacío: las piezas se crean al abrirlo, a la escala de la pantalla. */
+	static const struct {
+		DLGTEMPLATE d;
+		WORD menu, clase;
+		wchar_t titulo[11];
+	} plantilla __attribute__((aligned(4))) = {
+		{WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME, 0, 0, 0, 0, 100, 100}, 0, 0, L"NeoFX Link"};
+
+	struct ventana v = {0};
+	ULONG_PTR activo = 0;
+	HANDLE estilos = estilos_poner(&activo);
+	DialogBoxIndirectParamW(NULL, &plantilla.d, GetActiveWindow(), al_dialogo, (LPARAM)&v);
+	estilos_quitar(estilos, activo);
+	DeleteObject(v.normal);
+	DeleteObject(v.media);
+	DeleteObject(v.grande);
+	if (v.logo)
+		DestroyIcon(v.logo);
 }

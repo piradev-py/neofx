@@ -236,8 +236,8 @@ static DWORD WINAPI descargar(void *p)
 	return 0;
 }
 
-/* obs64.exe no pide los controles comunes 6, que son los que tienen TaskDialog: se toman los de shell32. */
-static HRESULT dialogo(const TASKDIALOGCONFIG *cfg, int *boton)
+/* obs64.exe no pide los controles comunes 6 (botones modernos y TaskDialog): se toman los de shell32. */
+HANDLE estilos_poner(ULONG_PTR *activo)
 {
 	wchar_t shell[MAX_PATH];
 	GetSystemDirectoryW(shell, MAX_PATH - 16);
@@ -245,22 +245,34 @@ static HRESULT dialogo(const TASKDIALOGCONFIG *cfg, int *boton)
 	ACTCTXW a = {.cbSize = sizeof(a), .dwFlags = ACTCTX_FLAG_RESOURCE_NAME_VALID, .lpSource = shell,
 		     .lpResourceName = MAKEINTRESOURCEW(124)};
 	HANDLE ctx = CreateActCtxW(&a);
-	ULONG_PTR activo = 0;
-	const bool puesto = ctx != INVALID_HANDLE_VALUE && ActivateActCtx(ctx, &activo);
+	if (ctx != INVALID_HANDLE_VALUE && !ActivateActCtx(ctx, activo)) {
+		ReleaseActCtx(ctx);
+		ctx = INVALID_HANDLE_VALUE;
+	}
+	return ctx;
+}
 
+void estilos_quitar(HANDLE ctx, ULONG_PTR activo)
+{
+	if (ctx == INVALID_HANDLE_VALUE)
+		return;
+	DeactivateActCtx(0, activo);
+	ReleaseActCtx(ctx);
+}
+
+static HRESULT dialogo(const TASKDIALOGCONFIG *cfg, int *boton)
+{
+	ULONG_PTR activo = 0;
+	HANDLE ctx = estilos_poner(&activo);
 	HRESULT r = E_FAIL;
 	HMODULE comun = LoadLibraryW(L"comctl32.dll");
 	HRESULT(WINAPI * mostrar_dialogo)(const TASKDIALOGCONFIG *, int *, int *, BOOL *) =
 		comun ? (void *)GetProcAddress(comun, "TaskDialogIndirect") : NULL;
 	if (mostrar_dialogo)
 		r = mostrar_dialogo(cfg, boton, NULL, NULL);
-
 	if (comun)
 		FreeLibrary(comun);
-	if (puesto)
-		DeactivateActCtx(0, activo);
-	if (ctx != INVALID_HANDLE_VALUE)
-		ReleaseActCtx(ctx);
+	estilos_quitar(ctx, activo);
 	return r;
 }
 

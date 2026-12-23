@@ -13,6 +13,7 @@ struct receptor {
 	HANDLE hilo;
 	volatile LONG parar;
 	volatile LONG retraso_ms; /* el que pide la persona para la imagen */
+	volatile LONG aparte;     /* el sonido sale por la fuente de audio, no por esta */
 	char ip[64]; /* solo cambia con el hilo parado */
 	SRWLOCK cerrojo;
 	const char *aviso; /* protegida por `cerrojo` */
@@ -25,8 +26,8 @@ struct receptor {
 #define MAX_AUTO 30      /* imágenes: medio segundo a 60 fps */
 #define MAX_ESPERA 160   /* MAX_AUTO y, además, MAX_RETRASO a 120 fps */
 
-/* Si existe la fuente «audio de otro PC», el sonido sale por ella y no por la de vídeo.
- * shortcut: una sola (la última creada); con dos PC emisores a la vez haría falta elegirla en cada receptor. */
+/* La fuente de audio independiente, que se crea y se quita con el interruptor de la de vídeo.
+ * shortcut: una sola para todos los receptores; con dos PC emisores a la vez haría falta una por receptor. */
 static SRWLOCK audio_cerrojo = SRWLOCK_INIT;
 static obs_source_t *audio_aparte;
 
@@ -71,7 +72,9 @@ static void entregar_audio(struct receptor *r, const uint8_t *datos, uint32_t ta
 				     .samples_per_sec = AUDIO_HZ,
 				     .timestamp = hora_obs(hora_us)};
 	AcquireSRWLockShared(&audio_cerrojo);
-	obs_source_output_audio(audio_aparte ? audio_aparte : r->fuente, &a);
+	obs_source_t *destino = r->aparte ? audio_aparte : r->fuente;
+	if (destino)
+		obs_source_output_audio(destino, &a);
 	ReleaseSRWLockShared(&audio_cerrojo);
 }
 
@@ -293,10 +296,68 @@ static void detener(struct receptor *r)
 	r->hilo = NULL;
 }
 
+/* La fuente de audio que haya, con una referencia que hay que soltar. */
+static obs_source_t *tomar_audio(void)
+{
+	AcquireSRWLockShared(&audio_cerrojo);
+	obs_source_t *a = audio_aparte ? obs_source_get_ref(audio_aparte) : NULL;
+	ReleaseSRWLockShared(&audio_cerrojo);
+	return a;
+}
+
+struct pareja {
+	const char *video;
+	obs_source_t *audio;
+};
+
+static bool poner_en_escena(void *p, obs_source_t *fuente)
+{
+	const struct pareja *par = p;
+	obs_scene_t *escena = obs_scene_from_source(fuente);
+	if (escena && obs_scene_find_source_recursive(escena, par->video) &&
+	    !obs_scene_find_source_recursive(escena, obs_source_get_name(par->audio)))
+		obs_scene_add(escena, par->audio);
+	return true;
+}
+
+/* En el hilo de la interfaz: crea la fuente de audio y la pone en cada escena donde esté el vídeo. */
+static void crear_audio(void *video)
+{
+	obs_source_t *a = tomar_audio();
+	if (!a)
+		a = obs_source_create("neofx_link_audio", "NeoFX: audio de otro PC", NULL, NULL);
+	if (a) {
+		struct pareja par = {obs_source_get_name(video), a};
+		obs_enum_scenes(poner_en_escena, &par);
+		obs_source_release(a);
+	}
+	obs_source_release(video);
+}
+
+static void quitar_audio(void *nada)
+{
+	(void)nada;
+	obs_source_t *a = tomar_audio();
+	if (a) {
+		obs_source_remove(a);
+		obs_source_release(a);
+	}
+}
+
 static void fuente_actualizar(void *datos, obs_data_t *ajustes)
 {
 	struct receptor *r = datos;
 	const char *ip = obs_data_get_string(ajustes, "ip");
+	const LONG aparte = obs_data_get_bool(ajustes, "audio_aparte");
+	/* Solo cuando cambia: al cargar OBS la fuente de audio ya viene en la colección de escenas. */
+	if (InterlockedExchange(&r->aparte, aparte) != aparte) {
+		obs_source_set_audio_active(r->fuente, !aparte);
+		obs_source_t *video = aparte ? obs_source_get_ref(r->fuente) : NULL;
+		if (video)
+			obs_queue_task(OBS_TASK_UI, crear_audio, video, false);
+		else if (!aparte)
+			obs_queue_task(OBS_TASK_UI, quitar_audio, NULL, false);
+	}
 	const long long ms = obs_data_get_int(ajustes, "retraso");
 	InterlockedExchange(&r->retraso_ms, ms < 0 ? 0 : ms > MAX_RETRASO ? MAX_RETRASO : (LONG)ms);
 	if (!strncmp(r->ip, ip, sizeof(r->ip) - 1))
@@ -327,6 +388,8 @@ static void *fuente_crear(obs_data_t *ajustes, obs_source_t *fuente)
 	r->fuente = fuente;
 	InitializeSRWLock(&r->cerrojo);
 	obs_source_set_async_unbuffered(fuente, true);
+	r->aparte = obs_data_get_bool(ajustes, "audio_aparte");
+	obs_source_set_audio_active(fuente, !r->aparte);
 	fuente_actualizar(r, ajustes);
 	return r;
 }
@@ -344,6 +407,7 @@ static obs_properties_t *fuente_propiedades(void *datos)
 	obs_properties_add_text(p, "ip", "IP del otro PC", OBS_TEXT_DEFAULT);
 	obs_property_t *retraso = obs_properties_add_int_slider(p, "retraso", "Retraso del vídeo", 0, MAX_RETRASO, 5);
 	obs_property_int_set_suffix(retraso, " ms");
+	obs_properties_add_bool(p, "audio_aparte", "Fuente de audio independiente");
 	if (r) {
 		AcquireSRWLockShared(&r->cerrojo);
 		if (r->aviso)
@@ -394,8 +458,8 @@ static obs_properties_t *audio_propiedades(void *datos)
 	(void)datos;
 	obs_properties_t *p = obs_properties_create();
 	obs_properties_add_text(p, "info",
-				"Aquí llega el sonido de «NeoFX: recibir de otro PC», que tiene que estar en OBS. "
-				"Ponla en las escenas donde quieras oírlo.",
+				"Aquí llega el sonido de «NeoFX: recibir de otro PC». Se quita desmarcando en ella "
+				"«Fuente de audio independiente».",
 				OBS_TEXT_INFO);
 	return p;
 }
@@ -403,7 +467,8 @@ static obs_properties_t *audio_propiedades(void *datos)
 struct obs_source_info info_audio = {
 	.id = "neofx_link_audio",
 	.type = OBS_SOURCE_TYPE_INPUT,
-	.output_flags = OBS_SOURCE_AUDIO | OBS_SOURCE_DO_NOT_DUPLICATE,
+	/* CAP_DISABLED: no sale en «Fuentes → +»; solo la crea el interruptor. */
+	.output_flags = OBS_SOURCE_AUDIO | OBS_SOURCE_DO_NOT_DUPLICATE | OBS_SOURCE_CAP_DISABLED,
 	.icon_type = OBS_ICON_TYPE_AUDIO_INPUT,
 	.get_name = audio_nombre,
 	.create = audio_crear,

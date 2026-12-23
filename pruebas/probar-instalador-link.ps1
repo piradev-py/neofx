@@ -12,7 +12,7 @@ $m.Dispose()
 $c=Correr $exe; Comprobar ($c -eq 0) "con OBS cerrado instala (codigo $c)"
 $dll='neofx-link\bin\64bit\neofx-link.dll'
 $hay=@(Get-ChildItem "$d\plugins" -Recurse -File)
-Comprobar ($hay.Count -eq 1 -and (Get-FileHash "$d\plugins\$dll").Hash -eq (Get-FileHash "$raiz\.herramientas\salida\$dll").Hash) 'instala solo el plugin de Link, identico al compilado'
+Comprobar ($hay.Count -eq 2 -and (Test-Path "$d\plugins\neofx-link\data\neofx.ico") -and (Get-FileHash "$d\plugins\$dll").Hash -eq (Get-FileHash "$raiz\.herramientas\salida\$dll").Hash) 'instala solo el plugin de Link, identico al compilado'
 $c=Correr $exe; Comprobar ($c -eq 0) 'se puede instalar encima, como al actualizar'
 $m=New-Object Threading.Mutex $false,'NeoFXLinkPrueba'
 $p=Start-Process $exe -ArgumentList ($mudo+'/ESPERAOBS') -PassThru; $null=$p.Handle

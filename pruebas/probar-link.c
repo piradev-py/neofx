@@ -319,16 +319,33 @@ static void probar_sincronia(void)
 	soltar(r);
 }
 
+/* En OBS lo pone la interfaz; aquí se ejecuta en el acto. */
+static void en_la_interfaz(obs_task_t tarea, void *param, bool esperar)
+{
+	(void)esperar;
+	tarea(param);
+}
+
 /* Retraso manual y audio aparte. Lo grabado de verdad se mide con NFX_PAPEL (dos procesos). */
 static void probar_opciones(void)
 {
-	obs_source_t *audio = obs_source_create("neofx_link_audio", "audio", NULL, NULL);
 	obs_source_t *r = crear_receptor("127.0.0.1");
+	obs_scene_t *escena = obs_scene_create("escena");
+	obs_scene_add(escena, r);
 	obs_data_t *a = obs_data_create();
 	obs_data_set_int(a, "retraso", 300);
+	obs_data_set_bool(a, "audio_aparte", true);
 	obs_source_update(r, a);
-	obs_data_release(a);
 	recoger(r, 90, 8000);
+	obs_sceneitem_t *item = obs_scene_find_source(escena, "NeoFX: audio de otro PC");
+	obs_source_t *audio = item ? obs_source_get_ref(obs_sceneitem_get_source(item)) : NULL;
+	comprobar(audio && !obs_source_audio_active(r), "el interruptor crea la fuente de audio y calla la de video");
+	if (!audio) {
+		obs_data_release(a);
+		soltar(r);
+		obs_scene_release(escena);
+		return;
+	}
 	n_pitidos = 0;
 	obs_source_add_audio_capture_callback(audio, al_oir, NULL);
 	int n = 0;
@@ -357,8 +374,15 @@ static void probar_opciones(void)
 	       n_pitidos, antelacion);
 	comprobar(n_pitidos >= 3, "el audio sale por la fuente aparte");
 	comprobar(antelacion > 260 && antelacion < 340, "el retraso manual retrasa la imagen y no el sonido");
+	obs_data_set_bool(a, "audio_aparte", false);
+	obs_source_update(r, a);
+	obs_data_release(a);
+	Sleep(300);
+	comprobar(obs_source_removed(audio) && obs_source_audio_active(r), "al desmarcarlo se quita y vuelve el audio");
+	obs_source_release(audio);
+	obs_source_remove(obs_scene_get_source(escena));
+	obs_scene_release(escena);
 	soltar(r);
-	soltar(audio);
 }
 
 /* Lo que saldria grabado: hora de cada destello en el video de OBS y de cada pitido en su mezcla. */
@@ -422,8 +446,13 @@ static void papel_receptor(void)
 		obs_source_t *audio = aparte ? obs_source_create("neofx_link_audio", "audio", NULL, NULL) : NULL;
 		obs_source_t *r = crear_receptor("127.0.0.1");
 		obs_set_output_source(0, r);
-		if (audio)
+		if (audio) {
+			obs_data_t *a = obs_data_create();
+			obs_data_set_bool(a, "audio_aparte", true);
+			obs_source_update(r, a);
+			obs_data_release(a);
 			obs_set_output_source(1, audio);
+		}
 		const char *que = aparte ? "audio aparte" : "todo en una";
 		medir_grabado(r, 0, que);
 		medir_grabado(r, 300, que);
@@ -581,6 +610,7 @@ int main(int argc, char **argv)
 	}
 	obs_post_load_modules();
 	obs_register_source(&info_patron);
+	obs_set_ui_task_handler(en_la_interfaz);
 	const char *papel = getenv("NFX_PAPEL");
 	if (papel && !strcmp(papel, "receptor")) {
 		papel_receptor();

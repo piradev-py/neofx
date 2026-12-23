@@ -4,6 +4,11 @@
 
 <p align="center">
   <a href="https://github.com/piradev-py/neofx/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20DESCARGAR%20GRATIS-NeoFX%20para%20Windows-8b3dff?style=for-the-badge&labelColor=1a0f33" alt="Descargar NeoFX gratis" height="46"></a>
+  <a href="https://github.com/piradev-py/neofx/releases?q=NeoFX+Link"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20DESCARGAR%20GRATIS-NeoFX%20Link%3A%20de%20un%20PC%20a%20otro-5fe0ff?style=for-the-badge&labelColor=1a0f33" alt="Descargar NeoFX Link gratis" height="46"></a>
+</p>
+
+<p align="center">
+  🔗 <b>¿Juegas en un PC y emites en otro?</b> Eso es NeoFX Link: <a href="#-neofx-link-juega-en-un-pc-emite-en-otro">mira cómo funciona y su vídeo</a>.
 </p>
 
 <p align="center">
@@ -14,9 +19,9 @@
   <img src="https://img.shields.io/badge/licencia-GPL%20v2-ff6ad5?style=flat-square" alt="Licencia GPL v2">
 </p>
 
-<h3 align="center">Haz que tu directo parezca profesional sin saber de edición.<br>Tres plugins gratis para OBS que se usan con un clic y casi no gastan nada.</h3>
+<h3 align="center">Haz que tu directo parezca profesional sin saber de edición.<br>Tres plugins de efectos gratis para OBS, y NeoFX Link para emitir desde un segundo PC sin capturadora.</h3>
 
-<p align="center"><sub><i>English: free, lightweight, beginner-friendly OBS Studio plugins: 13 camera styles, one-scene "Chat" and "React" layouts, and a stinger maker with your logo.</i></sub></p>
+<p align="center"><sub><i>English: free, lightweight, beginner-friendly OBS Studio plugins: 13 camera styles, one-scene "Chat" and "React" layouts, and a stinger maker with your logo. Plus NeoFX Link: send video and audio from your gaming PC to your streaming PC, no capture card.</i></sub></p>
 
 <br>
 

@@ -1,0 +1,275 @@
+/* El PC de directo: una fuente que conecta, recibe, descomprime y entrega la imagen.
+ *
+ * Hilos: cada fuente tiene el suyo. Para cambiar de IP o destruirla se le manda parar y se le espera;
+ * por eso ninguna espera suya pasa de PASO_MS sin mirar `parar`. */
+#include "red.h"
+#include <libavcodec/avcodec.h>
+#include <libavutil/hwcontext.h>
+#include <media-io/video-io.h>
+#include <string.h>
+
+struct receptor {
+	obs_source_t *fuente;
+	HANDLE hilo;
+	volatile LONG parar;
+	char ip[64]; /* solo cambia con el hilo parado */
+	SRWLOCK cerrojo;
+	const char *aviso; /* protegida por `cerrojo` */
+};
+
+/* Anota qué pasa, sin repetirlo en el registro a cada reintento. */
+static void avisar(struct receptor *r, const char *aviso)
+{
+	AcquireSRWLockExclusive(&r->cerrojo);
+	const bool nuevo = r->aviso != aviso;
+	r->aviso = aviso;
+	ReleaseSRWLockExclusive(&r->cerrojo);
+	if (nuevo && aviso)
+		blog(LOG_WARNING, "[neofx-link] %s", aviso);
+}
+
+static SOCKET conectar(struct receptor *r)
+{
+	struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(PUERTO)};
+	if (inet_pton(AF_INET, r->ip, &a.sin_addr) != 1)
+		return INVALID_SOCKET;
+	SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+	sin_bloqueo(s);
+	connect(s, (struct sockaddr *)&a, sizeof(a));
+	for (int i = 0; i < 2000 / PASO_MS && !r->parar; i++) {
+		fd_set bien, mal;
+		FD_ZERO(&bien);
+		FD_SET(s, &bien);
+		mal = bien;
+		struct timeval t = {0, PASO_MS * 1000};
+		if (select(0, NULL, &bien, &mal, &t) > 0) {
+			if (FD_ISSET(s, &bien))
+				return s;
+			break;
+		}
+	}
+	closesocket(s);
+	return INVALID_SOCKET;
+}
+
+/* Si la gráfica no puede, FFmpeg descomprime con la CPU. */
+static AVCodecContext *abrir_descompresor(void)
+{
+	AVCodecContext *c = avcodec_alloc_context3(avcodec_find_decoder(AV_CODEC_ID_H264));
+	if (!c)
+		return NULL;
+	c->flags |= AV_CODEC_FLAG_LOW_DELAY;
+	c->thread_count = 1;
+	if (av_hwdevice_ctx_create(&c->hw_device_ctx, AV_HWDEVICE_TYPE_D3D11VA, NULL, NULL, 0) < 0)
+		blog(LOG_WARNING, "[neofx-link] sin D3D11VA: se descomprime con la CPU");
+	if (avcodec_open2(c, NULL, NULL) < 0)
+		avcodec_free_context(&c);
+	return c;
+}
+
+static bool entregar(struct receptor *r, const AVFrame *f, int64_t hora_us)
+{
+	struct obs_source_frame o = {.width = (uint32_t)f->width,
+				     .height = (uint32_t)f->height,
+				     .timestamp = (uint64_t)hora_us * 1000,
+				     .full_range = f->color_range == AVCOL_RANGE_JPEG};
+	switch (f->format) {
+	case AV_PIX_FMT_NV12:
+		o.format = VIDEO_FORMAT_NV12;
+		break;
+	case AV_PIX_FMT_YUVJ420P:
+		o.full_range = true; /* fall through */
+	case AV_PIX_FMT_YUV420P:
+		o.format = VIDEO_FORMAT_I420;
+		break;
+	case AV_PIX_FMT_YUVJ444P:
+		o.full_range = true; /* fall through */
+	case AV_PIX_FMT_YUV444P:
+		o.format = VIDEO_FORMAT_I444;
+		break;
+	default:
+		return false;
+	}
+	for (int i = 0; i < 3; i++) {
+		o.data[i] = f->data[i];
+		o.linesize[i] = (uint32_t)f->linesize[i];
+	}
+	const bool bt601 = f->colorspace == AVCOL_SPC_BT470BG || f->colorspace == AVCOL_SPC_SMPTE170M;
+	video_format_get_parameters_for_format(bt601 ? VIDEO_CS_601 : VIDEO_CS_709,
+					       o.full_range ? VIDEO_RANGE_FULL : VIDEO_RANGE_PARTIAL, o.format,
+					       o.color_matrix, o.color_range_min, o.color_range_max);
+	obs_source_output_video(r->fuente, &o);
+	return true;
+}
+
+/* Recibe hasta que se corte, llegue algo que no vale o haya que parar. */
+static void recibir(struct receptor *r, SOCKET s)
+{
+	struct saludo hola;
+	if (!transferir(s, &hola, sizeof(hola), false, &r->parar))
+		return;
+	if (memcmp(hola.marca, "NFXL", 4)) {
+		avisar(r, "En esa dirección no hay un envío de NeoFX Link.");
+		return;
+	}
+	if (hola.version != VERSION_RED) {
+		avisar(r, "Las versiones de NeoFX Link no coinciden: actualiza el PC más antiguo.");
+		return;
+	}
+
+	AVCodecContext *c = abrir_descompresor();
+	AVPacket *p = av_packet_alloc();
+	AVFrame *f = av_frame_alloc(), *copia = av_frame_alloc();
+	bool anotado = false;
+	int64_t primera = 0, ultima = 0, mayor = 0; /* para saber si fue fluido */
+	unsigned long total = 0;
+	while (c && p && f && copia) {
+		struct cabecera cab;
+		if (!transferir(s, &cab, sizeof(cab), false, &r->parar))
+			break;
+		/* El tamaño viene de la red: se comprueba antes de reservar. */
+		if (!cab.tam || cab.tam > MAX_FOTOGRAMA) {
+			avisar(r, "Ha llegado un dato que no vale; se vuelve a conectar.");
+			break;
+		}
+		if (av_new_packet(p, (int)cab.tam) < 0)
+			break;
+		if (!transferir(s, p->data, cab.tam, false, &r->parar))
+			break;
+		p->pts = cab.hora_us;
+		if (cab.completa)
+			p->flags |= AV_PKT_FLAG_KEY;
+		avcodec_send_packet(c, p); /* si viene dañado, se sigue hasta la siguiente imagen completa */
+		av_packet_unref(p);
+		while (avcodec_receive_frame(c, f) >= 0) {
+			const bool en_grafica = f->format == AV_PIX_FMT_D3D11;
+			AVFrame *ver = f;
+			if (en_grafica) {
+				/* shortcut: copia a memoria, algo de CPU; evitarla si las mediciones lo piden. */
+				av_frame_unref(copia);
+				if (av_hwframe_transfer_data(copia, f, 0) < 0 || av_frame_copy_props(copia, f) < 0)
+					continue;
+				copia->width = f->width;
+				copia->height = f->height;
+				ver = copia;
+			}
+			if (!entregar(r, ver, f->pts)) {
+				avisar(r, "El otro PC envía un formato de color que no se puede mostrar.");
+				continue;
+			}
+			avisar(r, NULL);
+			if (!anotado)
+				blog(LOG_INFO, "[neofx-link] recibiendo %dx%d, descompresión por %s", f->width,
+				     f->height, en_grafica ? "gráfica" : "CPU");
+			anotado = true;
+			if (!total++)
+				primera = f->pts;
+			else if (f->pts - ultima > mayor)
+				mayor = f->pts - ultima;
+			ultima = f->pts;
+		}
+	}
+	if (total)
+		blog(LOG_INFO, "[neofx-link] %lu fotogramas en %.1f s; mayor hueco, %.0f ms", total, (ultima - primera) / 1e6,
+		     mayor / 1e3);
+	av_frame_free(&copia);
+	av_frame_free(&f);
+	av_packet_free(&p);
+	avcodec_free_context(&c);
+}
+
+static DWORD WINAPI hilo_receptor(void *datos)
+{
+	struct receptor *r = datos;
+	while (!r->parar) {
+		SOCKET s = conectar(r);
+		if (s != INVALID_SOCKET) {
+			recibir(r, s);
+			closesocket(s);
+			obs_source_output_video(r->fuente, NULL); /* mejor sin imagen que congelada */
+		} else if (!r->parar) {
+			avisar(r, "No veo el otro PC: comprueba la IP y que el envío está activado.");
+		}
+		for (int i = 0; i < 1000 / PASO_MS && !r->parar; i++)
+			Sleep(PASO_MS);
+	}
+	return 0;
+}
+
+static void detener(struct receptor *r)
+{
+	if (!r->hilo)
+		return;
+	InterlockedExchange(&r->parar, 1);
+	WaitForSingleObject(r->hilo, INFINITE);
+	CloseHandle(r->hilo);
+	r->hilo = NULL;
+}
+
+static void fuente_actualizar(void *datos, obs_data_t *ajustes)
+{
+	struct receptor *r = datos;
+	const char *ip = obs_data_get_string(ajustes, "ip");
+	if (!strncmp(r->ip, ip, sizeof(r->ip) - 1))
+		return;
+	detener(r);
+	snprintf(r->ip, sizeof(r->ip), "%s", ip);
+	r->aviso = NULL;
+	if (!r->ip[0])
+		return;
+	struct in_addr a;
+	if (inet_pton(AF_INET, r->ip, &a) != 1) {
+		r->aviso = "Escribe la IP completa del otro PC, por ejemplo 192.168.1.20.";
+		return;
+	}
+	r->parar = 0;
+	r->hilo = CreateThread(NULL, 0, hilo_receptor, r, 0, NULL);
+}
+
+static const char *fuente_nombre(void *p)
+{
+	(void)p;
+	return "NeoFX: recibir de otro PC";
+}
+
+static void *fuente_crear(obs_data_t *ajustes, obs_source_t *fuente)
+{
+	struct receptor *r = bzalloc(sizeof(*r));
+	r->fuente = fuente;
+	InitializeSRWLock(&r->cerrojo);
+	obs_source_set_async_unbuffered(fuente, true);
+	fuente_actualizar(r, ajustes);
+	return r;
+}
+
+static void fuente_destruir(void *datos)
+{
+	detener(datos);
+	bfree(datos);
+}
+
+static obs_properties_t *fuente_propiedades(void *datos)
+{
+	struct receptor *r = datos;
+	obs_properties_t *p = obs_properties_create();
+	obs_properties_add_text(p, "ip", "IP del otro PC", OBS_TEXT_DEFAULT);
+	if (r) {
+		AcquireSRWLockShared(&r->cerrojo);
+		if (r->aviso)
+			obs_properties_add_text(p, "aviso", r->aviso, OBS_TEXT_INFO);
+		ReleaseSRWLockShared(&r->cerrojo);
+	}
+	return p;
+}
+
+struct obs_source_info info_recibir = {
+	.id = "neofx_link_recibir",
+	.type = OBS_SOURCE_TYPE_INPUT,
+	.output_flags = OBS_SOURCE_ASYNC_VIDEO | OBS_SOURCE_DO_NOT_DUPLICATE,
+	.icon_type = OBS_ICON_TYPE_CAMERA,
+	.get_name = fuente_nombre,
+	.create = fuente_crear,
+	.destroy = fuente_destruir,
+	.update = fuente_actualizar,
+	.get_properties = fuente_propiedades,
+};

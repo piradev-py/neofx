@@ -4,13 +4,21 @@ $ErrorActionPreference = 'Stop'
 $raiz = $PSScriptRoot
 $obs = "$env:ProgramFiles\obs-studio\bin\64bit\obs.dll"
 $env:PATH = "$raiz\.herramientas\compilador\w64devkit\bin;$env:PATH"
-$version = [regex]::Match((Get-Content -Raw "$raiz\instalador\neofx.iss"), '#define Version "([^"]+)"').Groups[1].Value
+# NeoFX Link se publica aparte, con su propio número de versión.
+$iss = if ($Plugin -eq 'neofx-link') { 'neofx-link.iss' } else { 'neofx.iss' }
+$version = [regex]::Match((Get-Content -Raw "$raiz\instalador\$iss"), '#define Version "([^"]+)"').Groups[1].Value
 $salida = "$raiz\.herramientas\salida\$Plugin"
 New-Item -ItemType Directory -Force "$salida\bin\64bit" | Out-Null
 if (Test-Path "$salida\data") { Remove-Item -Recurse -Force "$salida\data" }
-Copy-Item -Recurse "$raiz\$Plugin\data" "$salida\data"
+if (Test-Path "$raiz\$Plugin\data") { Copy-Item -Recurse "$raiz\$Plugin\data" "$salida\data" }
+# neofx-link usa la red y el FFmpeg que ya trae OBS. Cabeceras: libavcodec/*.h y libavutil/*.h de la etiqueta n8.1.2
+# de github.com/FFmpeg/FFmpeg en .herramientas\ffmpeg, y libavutil\avconfig.h escrito a mano en .herramientas\config.
+$extra = @()
+if ($Plugin -eq 'neofx-link') {
+    $extra = "-I$raiz\.herramientas\ffmpeg", "$(Split-Path $obs)\avcodec-62.dll", "$(Split-Path $obs)\avutil-60.dll", '-lws2_32'
+}
 gcc -std=gnu17 -O2 -Wall -Wextra -shared -static-libgcc -s "-DNEOFX_VER=$version" "-I$raiz\.herramientas\config" "-I$raiz\.herramientas\obs-studio\libobs" `
-    -o "$salida\bin\64bit\$Plugin.dll" (Get-ChildItem "$raiz\$Plugin\*.c").FullName $obs "$(Split-Path $obs)\obs-frontend-api.dll" -lwinhttp -lshell32 -luser32
+    -o "$salida\bin\64bit\$Plugin.dll" (Get-ChildItem "$raiz\$Plugin\*.c").FullName $obs "$(Split-Path $obs)\obs-frontend-api.dll" -lwinhttp -lshell32 -luser32 @extra
 if ($LASTEXITCODE) { throw "No compila $Plugin" }
 "Compilado: $salida"
 if ($Instalar) {

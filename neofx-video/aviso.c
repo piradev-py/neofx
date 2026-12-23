@@ -18,7 +18,13 @@
 #define NEOFX_VERSION "0.0.0"
 #endif
 
-#define DESCARGA L"https://github.com/piradev-py/neofx/releases/latest"
+/* neofx-link\/aviso.c incluye este archivo con sus propios valores: sus etiquetas son link-v1.2.3. */
+#ifndef AVISO_NOMBRE
+#define AVISO_NOMBRE "NeoFX"
+#define AVISO_PREFIJO ""
+#define AVISO_CONSULTA L"/repos/piradev-py/neofx/releases/latest"
+#endif
+#define DESCARGA L"https://github.com/piradev-py/neofx/releases/tag/%hs"
 
 static HANDLE hilo;
 static char ultima[32];
@@ -34,6 +40,32 @@ static long long numero(const char *v)
 	return (long long)a * 1000000 + b * 1000 + c;
 }
 
+/* Deja en `ultima` la etiqueta con la versión más alta de las que empiezan por AVISO_PREFIJO.
+ * shortcut: en una lista no distingue las preliminares; mirar "prerelease" si algún día se publican. */
+static bool elegir(const char *json)
+{
+	const size_t n = strlen(AVISO_PREFIJO);
+	long long mayor = 0;
+	for (const char *p = json; (p = strstr(p, "\"tag_name\"")) != NULL;) {
+		p = strchr(p + 10, '"');
+		const char *fin = p ? strchr(p + 1, '"') : NULL;
+		if (!fin)
+			break;
+		char etiqueta[sizeof(ultima)];
+		const size_t largo = (size_t)(fin - p - 1);
+		if (largo < sizeof(etiqueta)) {
+			memcpy(etiqueta, p + 1, largo);
+			etiqueta[largo] = 0;
+			if (!strncmp(etiqueta, AVISO_PREFIJO, n) && numero(etiqueta + n) > mayor) {
+				mayor = numero(etiqueta + n);
+				strcpy(ultima, etiqueta);
+			}
+		}
+		p = fin + 1;
+	}
+	return mayor > 0;
+}
+
 /* Lee la respuesta de la API de GitHub y deja "tag_name" en ultima. */
 static bool consultar(void)
 {
@@ -41,7 +73,7 @@ static bool consultar(void)
 	HINTERNET s = WinHttpOpen(L"NeoFX/" NEOFX_VERSION, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
 				  WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
 	HINTERNET c = s ? WinHttpConnect(s, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0) : NULL;
-	HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", L"/repos/piradev-py/neofx/releases/latest", NULL,
+	HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", AVISO_CONSULTA, NULL,
 					     WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)
 			: NULL;
 	if (r) {
@@ -49,20 +81,15 @@ static bool consultar(void)
 		if (WinHttpSendRequest(r, L"Accept: application/vnd.github+json", (DWORD)-1L,
 				       WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
 		    WinHttpReceiveResponse(r, NULL)) {
-			char texto[16384];
+			const DWORD tope = 512 * 1024; /* la lista de publicaciones ocupa bastante */
+			char *texto = bmalloc(tope);
 			DWORD total = 0, leido = 0;
-			while (total < sizeof(texto) - 1 &&
-			       WinHttpReadData(r, texto + total, (DWORD)(sizeof(texto) - 1 - total), &leido) && leido)
+			while (total < tope - 1 &&
+			       WinHttpReadData(r, texto + total, (DWORD)(tope - 1 - total), &leido) && leido)
 				total += leido;
 			texto[total] = 0;
-			const char *p = strstr(texto, "\"tag_name\"");
-			p = p ? strchr(p + 10, '"') : NULL;
-			const char *fin = p ? strchr(p + 1, '"') : NULL;
-			if (fin && fin - p - 1 < (long long)sizeof(ultima)) {
-				memcpy(ultima, p + 1, fin - p - 1);
-				ultima[fin - p - 1] = 0;
-				ok = true;
-			}
+			ok = elegir(texto);
+			bfree(texto);
 		}
 		WinHttpCloseHandle(r);
 	}
@@ -78,20 +105,24 @@ static void mostrar(void *nada)
 {
 	UNUSED_PARAMETER(nada);
 	wchar_t texto[256];
+	wchar_t pagina[128];
 	_snwprintf(texto, 255,
-		   L"Hay una versión nueva de NeoFX: %hs (tienes la %hs).\n\n"
+		   L"Hay una versión nueva de " AVISO_NOMBRE L": %hs (tienes la %hs).\n\n"
 		   L"¿Quieres abrir la página de descarga?\n\n"
 		   L"Para instalarla: cierra OBS y ejecuta el instalador nuevo. Tus ajustes se conservan.",
-		   ultima, NEOFX_VERSION);
+		   ultima + strlen(AVISO_PREFIJO), NEOFX_VERSION);
 	texto[255] = 0;
-	if (MessageBoxW(GetActiveWindow(), texto, L"NeoFX", MB_YESNO | MB_ICONINFORMATION) == IDYES)
-		ShellExecuteW(NULL, L"open", DESCARGA, NULL, NULL, SW_SHOWNORMAL);
+	if (MessageBoxW(GetActiveWindow(), texto, L"" AVISO_NOMBRE, MB_YESNO | MB_ICONINFORMATION) == IDYES) {
+		_snwprintf(pagina, 127, DESCARGA, ultima);
+		pagina[127] = 0;
+		ShellExecuteW(NULL, L"open", pagina, NULL, NULL, SW_SHOWNORMAL);
+	}
 }
 
 static DWORD WINAPI comprobar(void *nada)
 {
 	UNUSED_PARAMETER(nada);
-	if (!consultar() || numero(ultima) <= numero(NEOFX_VERSION))
+	if (!consultar() || numero(ultima + strlen(AVISO_PREFIJO)) <= numero(NEOFX_VERSION))
 		return 0;
 
 	/* Solo una vez por versión: se apunta la última que ya se avisó. */

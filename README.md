@@ -77,6 +77,8 @@ Barridos, cortina, puertas, círculo, ola, fluido, pintura y glitch.
 **En modo GPU, más ligero que NDI: un poco menos de procesador y un 40 % menos de red.** Usa el codificador NVENC de tu NVIDIA; la carga total de la gráfica queda prácticamente igual.<br>
 <sub>Medido en un solo equipo, con OBS 33.0.3 y DistroAV, una pasada de un minuto por caso.</sub>
 
+<p align="center"><a href="https://www.youtube.com/watch?v=_n9HLhjGRnc"><img src="https://img.youtube.com/vi/_n9HLhjGRnc/maxresdefault.jpg" alt="Vídeo: Juega en un PC y emite en otro sin capturadora" width="560"></a><br><b>▶ Míralo en 30 segundos</b> · <a href="https://youtube.com/shorts/SsU-NJZXShk">versión vertical</a></p>
+
 - 🔀 **Dos modos, a elegir**: **GPU** (gasta menos red y menos CPU en OBS) o **CPU** (deja libre NVENC, por ejemplo para grabar en el PC de juego).
 - 📡 **Sin escribir direcciones**: eliges el PC de juego por su nombre en una lista (o escribes su IP).
 - ⚡ **Se activa una vez**: después arranca solo cada vez que abres OBS.

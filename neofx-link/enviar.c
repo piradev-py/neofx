@@ -16,6 +16,8 @@
 
 HANDLE estilos_poner(ULONG_PTR *activo); /* en aviso.c */
 void estilos_quitar(HANDLE ctx, ULONG_PTR activo);
+int aviso_buscar(void);
+void aviso_ofrecer(void);
 
 struct paquete {
 	struct cabecera c;
@@ -354,7 +356,7 @@ static void mis_ips(wchar_t *texto, size_t n)
 #define VERDE RGB(22, 140, 60)
 #define NARANJA RGB(200, 110, 0)
 #define ROJO RGB(200, 30, 30)
-enum { ID_ESTADO = 101, ID_BOTON };
+enum { ID_ESTADO = 101, ID_BOTON, ID_ACTUALIZAR };
 
 struct ventana {
 	HFONT normal, grande, media;
@@ -432,6 +434,7 @@ static void montar(HWND w, struct ventana *v)
 		{L"STATIC", L"En el otro PC: Fuentes → + → «NeoFX: recibir de otro PC» y escribe esa IP.\n\n"
 			    L"Una vez activado, el envío arranca solo cada vez que abras OBS.",
 		 0, 24, 180 + alto_ips, 412, 80, 0, v->normal},
+		{L"BUTTON", L"Buscar actualizaciones", WS_TABSTOP, 24, 272 + alto_ips, 160, 32, ID_ACTUALIZAR, v->normal},
 		{L"BUTTON", L"", BS_DEFPUSHBUTTON | WS_TABSTOP, 192, 272 + alto_ips, 140, 32, ID_BOTON, v->normal},
 		{L"BUTTON", L"Cerrar", WS_TABSTOP, 342, 272 + alto_ips, 94, 32, IDCANCEL, v->normal},
 	};
@@ -488,6 +491,17 @@ static INT_PTR CALLBACK al_dialogo(HWND w, UINT aviso, WPARAM wp, LPARAM lp)
 				recordar(true);
 			}
 			refrescar(w, v);
+		} else if (LOWORD(wp) == ID_ACTUALIZAR) {
+			SetCursor(LoadCursor(NULL, IDC_WAIT));
+			const int hay = aviso_buscar();
+			SetCursor(LoadCursor(NULL, IDC_ARROW));
+			if (hay > 0)
+				EndDialog(w, 1); /* se ofrece ya sin esta ventana, que impediría cerrar OBS */
+			else
+				MessageBoxW(w,
+					    hay ? L"No se ha podido consultar. Comprueba la conexión a Internet."
+						: L"Tienes la última versión publicada: " CADENA(NEOFX_VER) L".",
+					    L"NeoFX Link", MB_OK | (hay ? MB_ICONWARNING : MB_ICONINFORMATION));
 		}
 		return TRUE;
 	}
@@ -508,11 +522,13 @@ void enviar_menu(void *p)
 	struct ventana v = {0};
 	ULONG_PTR activo = 0;
 	HANDLE estilos = estilos_poner(&activo);
-	DialogBoxIndirectParamW(NULL, &plantilla.d, GetActiveWindow(), al_dialogo, (LPARAM)&v);
+	const INT_PTR actualizar = DialogBoxIndirectParamW(NULL, &plantilla.d, GetActiveWindow(), al_dialogo, (LPARAM)&v);
 	estilos_quitar(estilos, activo);
 	DeleteObject(v.normal);
 	DeleteObject(v.media);
 	DeleteObject(v.grande);
 	if (v.logo)
 		DestroyIcon(v.logo);
+	if (actualizar == 1)
+		aviso_ofrecer();
 }

@@ -1,9 +1,7 @@
 /* Aviso de versión nueva: al abrir OBS pregunta a GitHub cuál es la última
-   versión de NeoFX y, si es más nueva que la instalada, lo dice una sola vez
+   versión de NeoFX y, si es más nueva que la instalada, lo dice en cada arranque
    y ofrece descargarla e instalarla. */
 #include <obs-module.h>
-#include <sys/stat.h>
-#include <util/platform.h>
 #include <util/bmem.h>
 #include <windows.h>
 #include <winhttp.h>
@@ -374,27 +372,31 @@ static void mostrar(void *nada)
 	}
 }
 
+/* Se avisa en cada arranque mientras haya una versión más nueva: quien diga que no, se lo encuentra otra vez. */
 static DWORD WINAPI comprobar(void *nada)
 {
 	UNUSED_PARAMETER(nada);
 	if (!consultar() || numero(ultima + strlen(AVISO_PREFIJO)) <= numero(NEOFX_VERSION))
 		return 0;
-
-	/* Solo una vez por versión: se apunta la última que ya se avisó. */
-	char *ruta = obs_module_config_path("aviso.txt");
-	char *avisada = ruta ? os_quick_read_utf8_file(ruta) : NULL;
-	bool repetida = avisada && strcmp(avisada, ultima) == 0;
-	bfree(avisada);
-	if (!repetida && ruta) {
-		char *carpeta = obs_module_config_path("");
-		os_mkdirs(carpeta);
-		bfree(carpeta);
-		os_quick_write_utf8_file(ruta, ultima, strlen(ultima), false);
-		blog(LOG_INFO, "[neofx] aviso: hay %s", ultima);
-		obs_queue_task(OBS_TASK_UI, mostrar, NULL, false);
-	}
-	bfree(ruta);
+	blog(LOG_INFO, "[neofx] aviso: hay %s", ultima);
+	obs_queue_task(OBS_TASK_UI, mostrar, NULL, false);
 	return 0;
+}
+
+/* Para «Buscar actualizaciones»: 1 si hay una nueva, 0 si está al día y -1 si no se ha podido preguntar. */
+int aviso_buscar(void)
+{
+	if (hilo)
+		WaitForSingleObject(hilo, 20000); /* que no escriban los dos a la vez en `ultima` */
+	if (!consultar())
+		return -1;
+	return numero(ultima + strlen(AVISO_PREFIJO)) > numero(NEOFX_VERSION);
+}
+
+/* Lo mismo que el aviso al arrancar; en el hilo de la interfaz y después de aviso_buscar. */
+void aviso_ofrecer(void)
+{
+	mostrar(NULL);
 }
 
 void aviso_iniciar(void)

@@ -511,6 +511,8 @@ static void probar_actualizacion(void)
 	comprobar(huella_coincide("abc", 3, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") &&
 			  !huella_coincide("abd", 3, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
 		  "actualizar: la huella distingue un archivo cambiado");
+	/* La prueba se compila como 0.0.0: cualquier publicación es más nueva. */
+	comprobar(aviso_buscar() == 1, "actualizar: la busqueda a mano encuentra la publicada");
 	struct descarga d = {.etiqueta = "link-v0.2.0"};
 	const bool bien = descargar_con_ventana(&d, NULL);
 	comprobar(bien, "actualizar: descarga la 0.2.0 publicada y la huella coincide");

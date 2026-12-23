@@ -124,7 +124,7 @@ Medio minuto cada uno. Pulsa la imagen y se abre en YouTube.
 - 🆕 **Fuente vinculada en Mover**: elige otra fuente (por ejemplo, el marco de tu cámara) y se moverá junto a ella.
 - ✨ **Cada escena recuerda su colocación**: con *Guardar esta posición*, Charlar, Reaccionar y Mover guardan una posición distinta en cada escena (por ejemplo, una para Game y otra para LOL).
 - ✨ **Animaciones más naturales**: los movimientos salen rápidos y frenan suavemente al llegar.
-- 🔔 **Aviso de versión nueva**: al abrir OBS, NeoFX te avisa una vez cuando hay una actualización.
+- 🔔 **Aviso de versión nueva**: al abrir OBS, NeoFX te avisa mientras haya una actualización sin instalar.
 
 <details>
 <summary><b>Versiones anteriores</b></summary>
@@ -160,7 +160,7 @@ Pon la cámara <b>por encima</b> de la captura del juego en la lista de fuentes 
 <details>
 <summary><b>¿Cómo lo actualizo?</b></summary>
 <br>
-Desde la 0.9.2, cuando sale una versión nueva NeoFX te avisa al abrir OBS y puede descargarla e instalarla por ti: pide permiso de administrador y cierra OBS con un botón. Tus ajustes se conservan. Si vienes de una versión anterior, esta vez descarga el instalador, cierra OBS y ejecútalo encima.<br><br>
+Desde la 0.9.2, cuando sale una versión nueva NeoFX te avisa cada vez que abres OBS y puede descargarla e instalarla por ti: pide permiso de administrador y cierra OBS con un botón. Tus ajustes se conservan. Si vienes de una versión anterior, esta vez descarga el instalador, cierra OBS y ejecútalo encima.<br><br>
 <sub>Para saberlo, al abrir OBS NeoFX consulta en GitHub cuál es la última versión. No envía ningún dato tuyo.</sub>
 </details>
 

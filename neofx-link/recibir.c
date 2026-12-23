@@ -14,7 +14,7 @@ struct receptor {
 	volatile LONG parar;
 	volatile LONG retraso_ms; /* el que pide la persona para la imagen */
 	volatile LONG aparte;     /* el sonido sale por la fuente de audio, no por esta */
-	char ip[64]; /* solo cambia con el hilo parado */
+	char ip[64]; /* nombre del PC o su IP; solo cambia con el hilo parado */
 	SRWLOCK cerrojo;
 	const char *aviso; /* protegida por `cerrojo` */
 };
@@ -93,8 +93,16 @@ static void avisar(struct receptor *r, const char *aviso)
 static SOCKET conectar(struct receptor *r)
 {
 	struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(PUERTO)};
-	if (inet_pton(AF_INET, r->ip, &a.sin_addr) != 1)
-		return INVALID_SOCKET;
+	if (inet_pton(AF_INET, r->ip, &a.sin_addr) != 1) {
+		/* Es un nombre: se busca cada vez, así sigue valiendo aunque el router le cambie la IP. */
+		struct envio envios[MAX_ENVIOS];
+		const int n = buscar_envios(envios, MAX_ENVIOS, PASO_MS * 3);
+		int i = 0;
+		while (i < n && _stricmp(envios[i].nombre, r->ip))
+			i++;
+		if (i == n || inet_pton(AF_INET, envios[i].ip, &a.sin_addr) != 1)
+			return INVALID_SOCKET;
+	}
 	SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
 	sin_bloqueo(s);
 	connect(s, (struct sockaddr *)&a, sizeof(a));
@@ -278,7 +286,7 @@ static DWORD WINAPI hilo_receptor(void *datos)
 			closesocket(s);
 			obs_source_output_video(r->fuente, NULL); /* mejor sin imagen que congelada */
 		} else if (!r->parar) {
-			avisar(r, "No veo el otro PC: comprueba la IP y que el envío está activado.");
+			avisar(r, "No veo el otro PC: comprueba que tiene el envío activado.");
 		}
 		for (int i = 0; i < 1000 / PASO_MS && !r->parar; i++)
 			Sleep(PASO_MS);
@@ -367,11 +375,6 @@ static void fuente_actualizar(void *datos, obs_data_t *ajustes)
 	r->aviso = NULL;
 	if (!r->ip[0])
 		return;
-	struct in_addr a;
-	if (inet_pton(AF_INET, r->ip, &a) != 1) {
-		r->aviso = "Escribe la IP completa del otro PC, por ejemplo 192.168.1.20.";
-		return;
-	}
 	r->parar = 0;
 	r->hilo = CreateThread(NULL, 0, hilo_receptor, r, 0, NULL);
 }
@@ -400,11 +403,31 @@ static void fuente_destruir(void *datos)
 	bfree(datos);
 }
 
+/* Vuelve a preguntar por la red. Quien no salga en la lista puede escribir la IP a mano. */
+static void llenar_lista(obs_property_t *lista)
+{
+	struct envio envios[MAX_ENVIOS];
+	const int n = buscar_envios(envios, MAX_ENVIOS, 300);
+	obs_property_list_clear(lista);
+	for (int i = 0; i < n; i++) /* se guarda el texto que se ve: el nombre */
+		obs_property_list_add_string(lista, envios[i].nombre, envios[i].nombre);
+}
+
+static bool al_actualizar_lista(obs_properties_t *props, obs_property_t *boton, void *datos)
+{
+	(void)boton;
+	(void)datos;
+	llenar_lista(obs_properties_get(props, "ip"));
+	return true;
+}
+
 static obs_properties_t *fuente_propiedades(void *datos)
 {
 	struct receptor *r = datos;
 	obs_properties_t *p = obs_properties_create();
-	obs_properties_add_text(p, "ip", "IP del otro PC", OBS_TEXT_DEFAULT);
+	llenar_lista(obs_properties_add_list(p, "ip", "Señal (o IP del otro PC)", OBS_COMBO_TYPE_EDITABLE,
+					     OBS_COMBO_FORMAT_STRING));
+	obs_properties_add_button2(p, "buscar", "Actualizar la lista", al_actualizar_lista, NULL);
 	obs_property_t *retraso = obs_properties_add_int_slider(p, "retraso", "Retraso del vídeo", 0, MAX_RETRASO, 5);
 	obs_property_int_set_suffix(retraso, " ms");
 	obs_properties_add_bool(p, "audio_aparte", "Fuente de audio independiente");

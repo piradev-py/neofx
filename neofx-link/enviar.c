@@ -261,6 +261,7 @@ void enviar_parar(void)
 	CloseHandle(hilo);
 	CloseHandle(hay_paquete);
 	closesocket(escucha);
+	anuncio_parar();
 	hilo = hay_paquete = NULL;
 	escucha = INVALID_SOCKET;
 }
@@ -285,6 +286,7 @@ static const wchar_t *abrir_envio(void)
 	parar = 0;
 	hay_paquete = CreateEventW(NULL, FALSE, FALSE, NULL);
 	hilo = CreateThread(NULL, 0, servidor, NULL, 0, NULL);
+	anuncio_iniciar();
 	return NULL;
 }
 
@@ -431,7 +433,7 @@ static void montar(HWND w, struct ventana *v)
 		{L"STATIC", L"", SS_ETCHEDHORZ, 24, 108, 412, 2, 0, v->normal},
 		{L"STATIC", L"", 0, 24, 122, 412, 46, ID_ESTADO, v->media},
 		{L"STATIC", texto, 0, 24, 176, 412, alto_ips, 0, v->normal},
-		{L"STATIC", L"En el otro PC: Fuentes → + → «NeoFX: recibir de otro PC» y escribe esa IP.\n\n"
+		{L"STATIC", L"En el otro PC: Fuentes → + → «NeoFX: recibir de otro PC» y elige este PC en la lista.\n\n"
 			    L"Una vez activado, el envío arranca solo cada vez que abras OBS.",
 		 0, 24, 180 + alto_ips, 412, 80, 0, v->normal},
 		{L"BUTTON", L"Buscar actualizaciones", WS_TABSTOP, 24, 272 + alto_ips, 160, 32, ID_ACTUALIZAR, v->normal},

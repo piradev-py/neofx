@@ -1,6 +1,6 @@
 ﻿; Instalador propio de NeoFX Link, aparte del de NeoFX. Se genera con: empaquetar.ps1 -Link
 ; Con /DPRUEBA=<carpeta> sale una variante que instala ahi, sin administrador, sin firewall y sin mirar el OBS real.
-#define Version "0.2.2"
+#define Version "0.2.3"
 ; El mismo que PUERTO en neofx-link\red.h.
 #define Puerto "47800"
 
@@ -61,6 +61,8 @@ Source: "..\logo\iconos\neofx.ico"; DestDir: "{app}"; Flags: ignoreversion
 [Run]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""NeoFX Link"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""NeoFX Link"" dir=in action=allow protocol=TCP localport={#Puerto} remoteip=localsubnet profile=private,domain"; Flags: runhidden
+; UDP: para que el otro PC encuentre este sin escribir la IP.
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""NeoFX Link"" dir=in action=allow protocol=UDP localport={#Puerto} remoteip=localsubnet profile=private,domain"; Flags: runhidden
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""NeoFX Link"""; Flags: runhidden; RunOnceId: "firewall"

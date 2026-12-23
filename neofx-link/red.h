@@ -69,3 +69,13 @@ static inline void sin_bloqueo(SOCKET s)
 	u_long si = 1;
 	ioctlsocket(s, FIONBIO, &si);
 }
+
+/* En descubrir.c: encontrar en la red los PC con el envío activado. */
+#define MAX_ENVIOS 16
+struct envio {
+	char nombre[64];
+	char ip[INET_ADDRSTRLEN];
+};
+void anuncio_iniciar(void);
+void anuncio_parar(void);
+int buscar_envios(struct envio *lista, int tope, int ms);

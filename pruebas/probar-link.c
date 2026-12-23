@@ -11,6 +11,7 @@
 
 #define comprobar aviso_comprobar /* aviso.c tiene una función con el mismo nombre */
 #include "../neofx-link/aviso.c"
+#include "../neofx-link/descubrir.c"
 #undef comprobar
 
 OBS_DECLARE_MODULE() /* aviso.c lo necesita */
@@ -646,6 +647,24 @@ int main(int argc, char **argv)
 	comprobar(esperar_codificador(false, 3000), "al irse el receptor se para el codificador");
 	r = crear_receptor("127.0.0.1");
 	comprobar(recoger(r, 30, 8000).llegados == 30, "al volver a conectar se recupera la imagen");
+
+	/* Sin IP: la fuente encuentra este PC por su nombre. */
+	{
+		struct envio envios[MAX_ENVIOS];
+		const int n = buscar_envios(envios, MAX_ENVIOS, 500);
+		comprobar(n >= 1, "el envio activado se encuentra en la red");
+		if (n >= 1) {
+			obs_source_t *por_nombre = NULL;
+			soltar(r);
+			esperar_codificador(false, 3000);
+			por_nombre = crear_receptor(envios[0].nombre);
+			comprobar(recoger(por_nombre, 30, 8000).llegados == 30, "conecta eligiendo el nombre, sin IP");
+			soltar(por_nombre);
+			esperar_codificador(false, 3000);
+			r = crear_receptor("127.0.0.1");
+			recoger(r, 30, 8000);
+		}
+	}
 
 	comprobar(!enviar(false), "el envio se para");
 	const ULONGLONG fin = GetTickCount64() + 3000;

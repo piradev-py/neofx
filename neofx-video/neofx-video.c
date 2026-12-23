@@ -5,6 +5,8 @@ OBS_DECLARE_MODULE()
 
 void aviso_iniciar(void);
 void aviso_terminar(void);
+void aviso_menu(void *nada);
+__declspec(dllimport) void obs_frontend_add_tools_menu_item(const char *nombre, void (*f)(void *), void *param);
 
 enum {
 	CONTRASTE,
@@ -257,6 +259,7 @@ static struct obs_source_info info_estilos = {
 bool obs_module_load(void)
 {
 	obs_register_source(&info_estilos);
+	obs_frontend_add_tools_menu_item("NeoFX Visual: buscar actualizaciones", aviso_menu, NULL);
 	aviso_iniciar();
 	return true;
 }

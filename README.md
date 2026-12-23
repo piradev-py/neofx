@@ -158,6 +158,11 @@ Medio minuto cada uno. Pulsa la imagen y se abre en YouTube.
 
 ## 📝 Novedades
 
+### 0.9.4
+
+- 🔘 **Buscar actualizaciones desde OBS**: en *Herramientas → NeoFX Visual: buscar actualizaciones*.
+- ▶️ **Abrir OBS al terminar**: después de actualizar, el instalador te pregunta si quieres abrirlo.
+
 ### 0.9.3
 
 - ✨ **Los efectos pasan a llamarse NeoFX Visual**, para distinguirlos de NeoFX Link. Se instala encima de tu versión anterior y tus ajustes se conservan.

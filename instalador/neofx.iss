@@ -1,6 +1,6 @@
 ﻿; Instalador de NeoFX. Se genera con empaquetar.ps1, que antes compila los tres plugins.
 ; Con /DPRUEBA=<carpeta> sale una variante que instala ahi, sin permisos de administrador ni tocar OBS.
-#define Version "0.9.3"
+#define Version "0.9.4"
 #define Salida "..\.herramientas\salida"
 
 [Setup]
@@ -47,6 +47,10 @@ es.Escenas=NeoFX Escenas: modos Charlar y Reaccionar, y copia de fuente
 en.Escenas=NeoFX Scenes: Chat and React modes, and source copy
 es.Stinger=NeoFX Stinger: transiciones con tu logo y tus colores
 en.Stinger=NeoFX Stinger: transitions with your logo and colors
+es.IniciarObs=Iniciar OBS Studio
+en.IniciarObs=Start OBS Studio
+es.PreguntaObs=NeoFX Visual se ha actualizado.%n%n¿Quieres abrir OBS Studio ahora?
+en.PreguntaObs=NeoFX Visual has been updated.%n%nDo you want to open OBS Studio now?
 es.CierraObs=OBS Studio está abierto. Ciérralo cuando puedas (si estás en directo, termina antes) y pulsa Reintentar.
 en.CierraObs=OBS Studio is running. Close it when you can (finish your stream first) and click Retry.
 es.SinObs=No se ha encontrado OBS Studio en este equipo. NeoFX lo necesita para funcionar.%n%n¿Quieres instalar NeoFX de todos modos?
@@ -72,7 +76,39 @@ Source: "LEEME.txt"; DestDir: "{app}"; Flags: isreadme ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "..\logo\iconos\neofx.ico"; DestDir: "{app}"; Flags: ignoreversion
 
+[Run]
+; Con explorer.exe, OBS se abre sin los permisos de administrador del instalador.
+Filename: "{win}\explorer.exe"; Parameters: """{code:RutaObs}"""; Description: "{cm:IniciarObs}"; Flags: postinstall nowait skipifsilent; Check: HayObs
+
 [Code]
+{ El acceso directo de OBS arranca en su carpeta, que es lo que necesita; si no está, el programa. }
+function RutaObs(Param: String): String;
+var
+  Carpeta: String;
+begin
+  Result := ExpandConstant('{commonprograms}\OBS Studio.lnk');
+  if FileExists(Result) then
+    Exit;
+  if not RegQueryStringValue(HKLM64, 'SOFTWARE\OBS Studio', '', Carpeta) then
+    RegQueryStringValue(HKLM32, 'SOFTWARE\OBS Studio', '', Carpeta);
+  Result := Carpeta + '\bin\64bit\obs64.exe';
+end;
+
+function HayObs: Boolean;
+begin
+  Result := FileExists(RutaObs(''));
+end;
+
+{ La actualización desde OBS va en silencio y no tiene pantalla final: se pregunta aquí. }
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Codigo: Integer;
+begin
+  if (CurStep = ssDone) and (Pos('/ESPERAOBS', Uppercase(GetCmdTail)) > 0) and HayObs then
+    if SuppressibleMsgBox(CustomMessage('PreguntaObs'), mbConfirmation, MB_YESNO, IDNO) = IDYES then
+      Exec(ExpandConstant('{win}\explorer.exe'), '"' + RutaObs('') + '"', '', SW_SHOWNORMAL, ewNoWait, Codigo);
+end;
+
 function ObsAbierto: Boolean;
 begin
   Result := CheckForMutexes('OBSStudioCore,OBSStudioPortable');

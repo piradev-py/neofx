@@ -399,6 +399,25 @@ void aviso_ofrecer(void)
 	mostrar(NULL);
 }
 
+/* Entrada del menú Herramientas; corre en el hilo de la interfaz. */
+void aviso_menu(void *nada)
+{
+	UNUSED_PARAMETER(nada);
+	SetCursor(LoadCursor(NULL, IDC_WAIT));
+	const int hay = aviso_buscar();
+	SetCursor(LoadCursor(NULL, IDC_ARROW));
+	if (hay > 0) {
+		aviso_ofrecer();
+		return;
+	}
+	wchar_t texto[128];
+	_snwprintf(texto, 127, L"Tienes la última versión publicada: %hs.", NEOFX_VERSION);
+	texto[127] = 0;
+	MessageBoxW(obs_frontend_get_main_window_handle(),
+		    hay ? L"No se ha podido consultar. Comprueba la conexión a Internet." : texto, L"" AVISO_NOMBRE,
+		    MB_OK | (hay ? MB_ICONWARNING : MB_ICONINFORMATION));
+}
+
 void aviso_iniciar(void)
 {
 	hilo = CreateThread(NULL, 0, comprobar, NULL, 0, NULL);

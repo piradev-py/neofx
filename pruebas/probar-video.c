@@ -3,6 +3,7 @@
  * No abre OBS ni lee su configuración. */
 #include <obs.h>
 #include <stdio.h>
+#include <string.h>
 #include <windows.h>
 
 #define CX 1920
@@ -17,7 +18,8 @@ static void registro(int nivel, const char *msg, va_list args, void *p)
 	if (nivel <= (getenv("NEOFX_LOG") ? LOG_INFO : LOG_WARNING)) {
 		vprintf(msg, args);
 		printf("\n");
-		errores += nivel <= LOG_ERROR;
+		/* Sin OBS no hay menú Herramientas donde apuntar el botón: ese aviso no cuenta. */
+		errores += nivel <= LOG_ERROR && !strstr(msg, "with no callbacks");
 	}
 }
 

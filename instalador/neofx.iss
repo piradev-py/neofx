@@ -1,6 +1,6 @@
 ﻿; Instalador de NeoFX. Se genera con empaquetar.ps1, que antes compila los tres plugins.
 ; Con /DPRUEBA=<carpeta> sale una variante que instala ahi, sin permisos de administrador ni tocar OBS.
-#define Version "0.9.1"
+#define Version "0.10.0"
 #define Salida "..\.herramientas\salida"
 
 [Setup]
@@ -86,10 +86,25 @@ begin
     Result := SuppressibleMsgBox(CustomMessage('CierraObs'), mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
 end;
 
+{ /ESPERAOBS lo pasa la actualizacion desde OBS, que se esta cerrando: se le da un minuto. }
+procedure DarTiempoACerrar;
+var
+  I: Integer;
+begin
+  if Pos('/ESPERAOBS', Uppercase(GetCmdTail)) > 0 then
+    for I := 1 to 120 do
+    begin
+      if not CheckForMutexes('OBSStudioCore,OBSStudioPortable') then
+        Break;
+      Sleep(500);
+    end;
+end;
+
 function InitializeSetup: Boolean;
 var
   Carpeta, Version: String;
 begin
+  DarTiempoACerrar;
   Result := EsperarCierreDeObs;
   if not Result then
     Exit;

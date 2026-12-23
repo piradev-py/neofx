@@ -20,6 +20,33 @@ struct receptor {
 /* Se suma a las horas del emisor. Sin esto, si los relojes de los dos PC coincidieran por menos de 2 s, OBS las
  * tomaría por horas de este PC y descuadraría el audio. */
 #define DESPLAZA (1ULL << 60)
+#define MAX_ESPERA 30 /* imágenes: medio segundo a 60 fps */
+
+/* OBS reproduce lo que se escucha en directo en cuanto llega, y el sonido llega más tarde que la imagen.
+ * Así que la imagen espera: se guardan comprimidas tantas como haga falta, y entra una por cada una que sale,
+ * para que no vayan a tirones. */
+struct espera {
+	AVPacket *cola[MAX_ESPERA];
+	int primero, n, retener;
+	int64_t ultima_imagen, intervalo, peor;
+	int audios;
+};
+
+/* Con cada trozo de audio: cuánto va por detrás de la imagen. Se toma el peor de cada tanda, para no oscilar. */
+static void medir_retraso(struct espera *e, int64_t hora_audio)
+{
+	if (!e->ultima_imagen || !e->intervalo)
+		return;
+	const int64_t retraso = e->ultima_imagen - hora_audio;
+	if (retraso > e->peor)
+		e->peor = retraso;
+	if (++e->audios != 10 && e->audios < 100) /* pronto al empezar y luego cada 2 s */
+		return;
+	const int64_t n = (e->peor + e->intervalo / 2) / e->intervalo;
+	e->retener = n < MAX_ESPERA ? (int)n : MAX_ESPERA - 1;
+	e->peor = 0;
+	e->audios = 10;
+}
 
 static uint64_t hora_obs(int64_t hora_us)
 {
@@ -145,6 +172,7 @@ static void recibir(struct receptor *r, SOCKET s)
 	bool anotado = false;
 	int64_t primera = 0, ultima = 0, mayor = 0; /* para saber si fue fluido */
 	unsigned long total = 0;
+	struct espera e = {0};
 	while (c && p && f && copia) {
 		struct cabecera cab;
 		if (!transferir(s, &cab, sizeof(cab), false, &r->parar))
@@ -161,41 +189,58 @@ static void recibir(struct receptor *r, SOCKET s)
 		if (cab.tipo == AUDIO) {
 			entregar_audio(r, p->data, cab.tam - cab.tam % AUDIO_MUESTRA, cab.hora_us);
 			av_packet_unref(p);
+			medir_retraso(&e, cab.hora_us);
 			continue;
 		}
 		p->pts = cab.hora_us;
 		if (cab.tipo == VIDEO_COMPLETO)
 			p->flags |= AV_PKT_FLAG_KEY;
-		avcodec_send_packet(c, p); /* si viene dañado, se sigue hasta la siguiente imagen completa */
+		const int64_t salto = cab.hora_us - e.ultima_imagen;
+		if (salto > 0 && salto < 100000)
+			e.intervalo = salto;
+		e.ultima_imagen = cab.hora_us;
+		AVPacket *guardado = av_packet_clone(p);
 		av_packet_unref(p);
-		while (avcodec_receive_frame(c, f) >= 0) {
-			const bool en_grafica = f->format == AV_PIX_FMT_D3D11;
-			AVFrame *ver = f;
-			if (en_grafica) {
-				/* shortcut: copia a memoria, algo de CPU; evitarla si las mediciones lo piden. */
-				av_frame_unref(copia);
-				if (av_hwframe_transfer_data(copia, f, 0) < 0 || av_frame_copy_props(copia, f) < 0)
+		if (!guardado)
+			break;
+		e.cola[(e.primero + e.n++) % MAX_ESPERA] = guardado;
+		while (e.n > e.retener) {
+			AVPacket **sale = &e.cola[e.primero];
+			avcodec_send_packet(c, *sale); /* si viene dañado, se sigue hasta la siguiente imagen completa */
+			av_packet_free(sale);
+			e.primero = (e.primero + 1) % MAX_ESPERA;
+			e.n--;
+			while (avcodec_receive_frame(c, f) >= 0) {
+				const bool en_grafica = f->format == AV_PIX_FMT_D3D11;
+				AVFrame *ver = f;
+				if (en_grafica) {
+					/* shortcut: copia a memoria, algo de CPU; evitarla si las mediciones lo piden. */
+					av_frame_unref(copia);
+					if (av_hwframe_transfer_data(copia, f, 0) < 0 || av_frame_copy_props(copia, f) < 0)
+						continue;
+					copia->width = f->width;
+					copia->height = f->height;
+					ver = copia;
+				}
+				if (!entregar(r, ver, f->pts)) {
+					avisar(r, "El otro PC envía un formato de color que no se puede mostrar.");
 					continue;
-				copia->width = f->width;
-				copia->height = f->height;
-				ver = copia;
+				}
+				avisar(r, NULL);
+				if (!anotado)
+					blog(LOG_INFO, "[neofx-link] recibiendo %dx%d, descompresión por %s", f->width,
+					     f->height, en_grafica ? "gráfica" : "CPU");
+				anotado = true;
+				if (!total++)
+					primera = f->pts;
+				else if (f->pts - ultima > mayor)
+					mayor = f->pts - ultima;
+				ultima = f->pts;
 			}
-			if (!entregar(r, ver, f->pts)) {
-				avisar(r, "El otro PC envía un formato de color que no se puede mostrar.");
-				continue;
-			}
-			avisar(r, NULL);
-			if (!anotado)
-				blog(LOG_INFO, "[neofx-link] recibiendo %dx%d, descompresión por %s", f->width,
-				     f->height, en_grafica ? "gráfica" : "CPU");
-			anotado = true;
-			if (!total++)
-				primera = f->pts;
-			else if (f->pts - ultima > mayor)
-				mayor = f->pts - ultima;
-			ultima = f->pts;
 		}
 	}
+	for (int i = 0; i < MAX_ESPERA; i++)
+		av_packet_free(&e.cola[i]);
 	if (total)
 		blog(LOG_INFO, "[neofx-link] %lu fotogramas en %.1f s; mayor hueco, %.0f ms", total, (ultima - primera) / 1e6,
 		     mayor / 1e3);

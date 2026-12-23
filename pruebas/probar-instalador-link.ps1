@@ -14,6 +14,10 @@ $dll='neofx-link\bin\64bit\neofx-link.dll'
 $hay=@(Get-ChildItem "$d\plugins" -Recurse -File)
 Comprobar ($hay.Count -eq 1 -and (Get-FileHash "$d\plugins\$dll").Hash -eq (Get-FileHash "$raiz\.herramientas\salida\$dll").Hash) 'instala solo el plugin de Link, identico al compilado'
 $c=Correr $exe; Comprobar ($c -eq 0) 'se puede instalar encima, como al actualizar'
+$m=New-Object Threading.Mutex $false,'NeoFXLinkPrueba'
+$p=Start-Process $exe -ArgumentList ($mudo+'/ESPERAOBS') -PassThru; $null=$p.Handle
+Start-Sleep 4; $sigue=-not $p.HasExited; $m.Dispose(); $p.WaitForExit()
+Comprobar ($sigue -and $p.ExitCode -eq 0) "al actualizar desde OBS espera a que se cierre y sigue solo (codigo $($p.ExitCode))"
 $u="$d\programa\unins000.exe"
 $c=Correr $u
 for($i=0; $i -lt 100 -and (Test-Path "$d\programa"); $i++){ Start-Sleep -Milliseconds 100 } # el desinstalador se borra a si mismo al final

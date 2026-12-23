@@ -4,7 +4,9 @@
 #include <ws2tcpip.h>
 #include <obs-module.h>
 
+#ifndef PUERTO /* las pruebas usan otro para no chocar con un envío en marcha */
 #define PUERTO 47800
+#endif
 #define VERSION_RED 2
 /* La mezcla de audio viaja sin comprimir: 16 bits, estéreo, 48 kHz. */
 #define AUDIO_HZ 48000

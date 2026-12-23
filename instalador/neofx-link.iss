@@ -1,6 +1,6 @@
 ﻿; Instalador propio de NeoFX Link, aparte del de NeoFX. Se genera con: empaquetar.ps1 -Link
 ; Con /DPRUEBA=<carpeta> sale una variante que instala ahi, sin administrador, sin firewall y sin mirar el OBS real.
-#define Version "0.2.0"
+#define Version "0.3.0"
 ; El mismo que PUERTO en neofx-link\red.h.
 #define Puerto "47800"
 
@@ -75,10 +75,25 @@ begin
     Result := SuppressibleMsgBox(CustomMessage('CierraObs'), mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
 end;
 
+{ /ESPERAOBS lo pasa la actualizacion desde OBS, que se esta cerrando: se le da un minuto. }
+procedure DarTiempoACerrar;
+var
+  I: Integer;
+begin
+  if Pos('/ESPERAOBS', Uppercase(GetCmdTail)) > 0 then
+    for I := 1 to 120 do
+    begin
+      if not CheckForMutexes('{#Mutex}') then
+        Break;
+      Sleep(500);
+    end;
+end;
+
 function InitializeSetup: Boolean;
 var
   Carpeta, Version: String;
 begin
+  DarTiempoACerrar;
   Result := EsperarCierreDeObs;
   if not Result then
     Exit;

@@ -1,11 +1,15 @@
 /* Aviso de versión nueva: al abrir OBS pregunta a GitHub cuál es la última
-   versión de NeoFX y, si es más nueva que la instalada, lo dice una sola vez. */
+   versión de NeoFX y, si es más nueva que la instalada, lo dice una sola vez
+   y ofrece descargarla e instalarla. */
 #include <obs-module.h>
 #include <sys/stat.h>
 #include <util/platform.h>
 #include <util/bmem.h>
 #include <windows.h>
 #include <winhttp.h>
+#include <commctrl.h>
+#include <bcrypt.h>
+#include <shellapi.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -25,6 +29,14 @@
 #define AVISO_CONSULTA L"/repos/piradev-py/neofx/releases/latest"
 #endif
 #define DESCARGA L"https://github.com/piradev-py/neofx/releases/tag/%hs"
+#define API L"https://api.github.com"
+/* De aquí, y de ningún otro sitio, se ejecuta un instalador. */
+#define ORIGEN "https://github.com/piradev-py/neofx/releases/download/"
+
+/* De obs-frontend-api.h */
+__declspec(dllimport) void *obs_frontend_get_main_window_handle(void);
+__declspec(dllimport) bool obs_frontend_streaming_active(void);
+__declspec(dllimport) bool obs_frontend_recording_active(void);
 
 static HANDLE hilo;
 static char ultima[32];
@@ -66,56 +78,287 @@ static bool elegir(const char *json)
 	return mayor > 0;
 }
 
-/* Lee la respuesta de la API de GitHub y deja "tag_name" en ultima. */
-static bool consultar(void)
+/* Descarga una dirección https entera a memoria (con un 0 al final). NULL si no llega completa,
+ * si pasa de `tope` o si se pide cancelar. `avance` va de 0 a 100. */
+static char *bajar(const wchar_t *url, DWORD tope, DWORD *tam, volatile LONG *avance, volatile LONG *cancelar)
 {
-	bool ok = false;
+	wchar_t servidor[128], ruta[1024];
+	URL_COMPONENTS u = {.dwStructSize = sizeof(u), .lpszHostName = servidor, .dwHostNameLength = 127,
+			    .lpszUrlPath = ruta, .dwUrlPathLength = 1023};
+	if (!WinHttpCrackUrl(url, 0, 0, &u) || u.nScheme != INTERNET_SCHEME_HTTPS)
+		return NULL;
+
+	char *datos = NULL;
 	HINTERNET s = WinHttpOpen(L"NeoFX/" NEOFX_VERSION, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
 				  WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-	HINTERNET c = s ? WinHttpConnect(s, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0) : NULL;
-	HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", AVISO_CONSULTA, NULL,
-					     WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE)
+	HINTERNET c = s ? WinHttpConnect(s, servidor, u.nPort, 0) : NULL;
+	HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", ruta, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
+					     WINHTTP_FLAG_SECURE)
 			: NULL;
-	if (r) {
+	DWORD estado = 0, largo = sizeof(estado);
+	if (r)
 		WinHttpSetTimeouts(r, 4000, 4000, 4000, 4000);
-		if (WinHttpSendRequest(r, L"Accept: application/vnd.github+json", (DWORD)-1L,
-				       WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
-		    WinHttpReceiveResponse(r, NULL)) {
-			const DWORD tope = 512 * 1024; /* la lista de publicaciones ocupa bastante */
-			char *texto = bmalloc(tope);
-			DWORD total = 0, leido = 0;
-			while (total < tope - 1 &&
-			       WinHttpReadData(r, texto + total, (DWORD)(tope - 1 - total), &leido) && leido)
-				total += leido;
-			texto[total] = 0;
-			ok = elegir(texto);
-			bfree(texto);
+	if (r && WinHttpSendRequest(r, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+	    WinHttpReceiveResponse(r, NULL) &&
+	    WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, NULL, &estado, &largo,
+				NULL) &&
+	    estado == 200) {
+		DWORD esperado = 0, total = 0, leido = 0;
+		largo = sizeof(esperado);
+		WinHttpQueryHeaders(r, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, NULL, &esperado,
+				    &largo, NULL);
+		datos = bmalloc(tope);
+		BOOL bien;
+		while ((bien = WinHttpReadData(r, datos + total, tope - 1 - total, &leido)) && leido) {
+			total += leido;
+			if (avance && esperado)
+				*avance = (LONG)((long long)total * 100 / esperado);
+			if (cancelar && *cancelar)
+				bien = FALSE;
+			if (!bien || total >= tope - 1)
+				break;
 		}
-		WinHttpCloseHandle(r);
+		if (!bien || total >= tope - 1 || (esperado && total != esperado)) {
+			bfree(datos);
+			datos = NULL;
+		} else {
+			datos[total] = 0;
+			if (tam)
+				*tam = total;
+		}
 	}
+	if (r)
+		WinHttpCloseHandle(r);
 	if (c)
 		WinHttpCloseHandle(c);
 	if (s)
 		WinHttpCloseHandle(s);
+	return datos;
+}
+
+/* Lee la respuesta de la API de GitHub y deja "tag_name" en ultima. */
+static bool consultar(void)
+{
+	char *texto = bajar(API AVISO_CONSULTA, 512 * 1024, NULL, NULL, NULL); /* la lista ocupa bastante */
+	const bool ok = texto && elegir(texto);
+	bfree(texto);
 	return ok;
+}
+
+/* Saca de una publicación la dirección de su instalador y la huella SHA-256 que da GitHub. */
+static bool buscar_instalador(const char *json, char *url, size_t tam, char sha[65])
+{
+	const char *desde = json;
+	for (const char *p = json; (p = strstr(p, "\"browser_download_url\"")) != NULL; desde = p) {
+		p = strchr(p + 22, '"');
+		const char *fin = p ? strchr(p + 1, '"') : NULL;
+		if (!fin)
+			break;
+		const size_t n = (size_t)(fin - p - 1);
+		const char *valor = p + 1;
+		p = fin + 1;
+		if (n >= tam || n < 15 || strncmp(valor, ORIGEN, strlen(ORIGEN)) ||
+		    strncmp(fin - 15, "-instalador.exe", 15))
+			continue;
+		/* La huella de este archivo es la última "digest" antes de su dirección. */
+		const char *h = NULL;
+		for (const char *d = desde; (d = strstr(d, "\"digest\"")) != NULL && d < valor; d++)
+			h = d + 8;
+		if (h)
+			h += strspn(h, ": ");
+		if (!h || strncmp(h, "\"sha256:", 8) || strspn(h + 8, "0123456789abcdef") != 64)
+			return false;
+		memcpy(sha, h + 8, 64);
+		sha[64] = 0;
+		memcpy(url, valor, n);
+		url[n] = 0;
+		return true;
+	}
+	return false;
+}
+
+static bool huella_coincide(const void *datos, DWORD tam, const char *sha)
+{
+	BCRYPT_ALG_HANDLE alg = NULL;
+	BCRYPT_HASH_HANDLE h = NULL;
+	unsigned char bin[32];
+	char hex[65] = "";
+	if (!BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, NULL, 0) &&
+	    !BCryptCreateHash(alg, &h, NULL, 0, NULL, 0, 0) && !BCryptHashData(h, (PUCHAR)datos, tam, 0) &&
+	    !BCryptFinishHash(h, bin, sizeof(bin), 0))
+		for (int i = 0; i < 32; i++)
+			snprintf(hex + i * 2, 3, "%02x", bin[i]);
+	if (h)
+		BCryptDestroyHash(h);
+	if (alg)
+		BCryptCloseAlgorithmProvider(alg, 0);
+	return strcmp(hex, sha) == 0;
+}
+
+struct descarga {
+	const char *etiqueta;
+	wchar_t ruta[MAX_PATH];
+	HANDLE hilo, cerrojo; /* el cerrojo impide cambiar el archivo entre comprobarlo y ejecutarlo */
+	volatile LONG avance, cancelar;
+};
+
+static DWORD WINAPI descargar(void *p)
+{
+	struct descarga *d = p;
+	wchar_t api[256], direccion[512];
+	char url[512], sha[65];
+	_snwprintf(api, 255, API L"/repos/piradev-py/neofx/releases/tags/%hs", d->etiqueta);
+	api[255] = 0;
+	char *json = bajar(api, 512 * 1024, NULL, NULL, &d->cancelar);
+	const bool hay = json && buscar_instalador(json, url, sizeof(url), sha);
+	bfree(json);
+	if (!hay || !MultiByteToWideChar(CP_UTF8, 0, url, -1, direccion, 512))
+		return 0;
+
+	DWORD tam = 0, hecho = 0;
+	char *exe = bajar(direccion, 64 * 1024 * 1024, &tam, &d->avance, &d->cancelar);
+	HANDLE f = exe && huella_coincide(exe, tam, sha)
+			   ? CreateFileW(d->ruta, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL)
+			   : INVALID_HANDLE_VALUE;
+	if (f != INVALID_HANDLE_VALUE) {
+		WriteFile(f, exe, tam, &hecho, NULL);
+		CloseHandle(f);
+		/* Se vuelve a abrir sin dejar escribir a nadie y se comprueba lo que quedó en disco. */
+		f = CreateFileW(d->ruta, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+		DWORD leido = 0;
+		if (f != INVALID_HANDLE_VALUE && ReadFile(f, exe, tam, &leido, NULL) && leido == tam &&
+		    huella_coincide(exe, tam, sha))
+			d->cerrojo = f;
+		else if (f != INVALID_HANDLE_VALUE)
+			CloseHandle(f);
+	}
+	bfree(exe);
+	return 0;
+}
+
+/* obs64.exe no pide los controles comunes 6, que son los que tienen TaskDialog: se toman los de shell32. */
+static HRESULT dialogo(const TASKDIALOGCONFIG *cfg, int *boton)
+{
+	wchar_t shell[MAX_PATH];
+	GetSystemDirectoryW(shell, MAX_PATH - 16);
+	wcscat(shell, L"\\shell32.dll");
+	ACTCTXW a = {.cbSize = sizeof(a), .dwFlags = ACTCTX_FLAG_RESOURCE_NAME_VALID, .lpSource = shell,
+		     .lpResourceName = MAKEINTRESOURCEW(124)};
+	HANDLE ctx = CreateActCtxW(&a);
+	ULONG_PTR activo = 0;
+	const bool puesto = ctx != INVALID_HANDLE_VALUE && ActivateActCtx(ctx, &activo);
+
+	HRESULT r = E_FAIL;
+	HMODULE comun = LoadLibraryW(L"comctl32.dll");
+	HRESULT(WINAPI * mostrar_dialogo)(const TASKDIALOGCONFIG *, int *, int *, BOOL *) =
+		comun ? (void *)GetProcAddress(comun, "TaskDialogIndirect") : NULL;
+	if (mostrar_dialogo)
+		r = mostrar_dialogo(cfg, boton, NULL, NULL);
+
+	if (comun)
+		FreeLibrary(comun);
+	if (puesto)
+		DeactivateActCtx(0, activo);
+	if (ctx != INVALID_HANDLE_VALUE)
+		ReleaseActCtx(ctx);
+	return r;
+}
+
+static HRESULT CALLBACK al_descargar(HWND w, UINT aviso, WPARAM wp, LPARAM lp, LONG_PTR dato)
+{
+	struct descarga *d = (struct descarga *)dato;
+	UNUSED_PARAMETER(wp);
+	UNUSED_PARAMETER(lp);
+	if (aviso == TDN_TIMER) {
+		SendMessageW(w, TDM_SET_PROGRESS_BAR_POS, (WPARAM)d->avance, 0);
+		if (WaitForSingleObject(d->hilo, 0) == WAIT_OBJECT_0)
+			SendMessageW(w, TDM_CLICK_BUTTON, IDCANCEL, 0); /* terminado: se cierra solo */
+	}
+	return S_OK;
+}
+
+/* Descarga con una ventana de progreso. true si el instalador queda comprobado y bloqueado en d->ruta. */
+static bool descargar_con_ventana(struct descarga *d, HWND padre)
+{
+	DWORD n = GetTempPathW(MAX_PATH - 40, d->ruta);
+	if (!n || n > MAX_PATH - 40)
+		return false;
+	wcscat(d->ruta, L"NeoFX-actualizacion.exe");
+	d->hilo = CreateThread(NULL, 0, descargar, d, 0, NULL);
+	if (!d->hilo)
+		return false;
+	const TASKDIALOGCONFIG cfg = {.cbSize = sizeof(cfg), .hwndParent = padre,
+				      .dwFlags = TDF_SHOW_PROGRESS_BAR | TDF_CALLBACK_TIMER |
+						 TDF_ALLOW_DIALOG_CANCELLATION,
+				      .dwCommonButtons = TDCBF_CANCEL_BUTTON, .pszWindowTitle = L"" AVISO_NOMBRE,
+				      .pszMainInstruction = L"Descargando la actualización…",
+				      .pfCallback = al_descargar, .lpCallbackData = (LONG_PTR)d};
+	int boton = 0;
+	const HRESULT r = dialogo(&cfg, &boton);
+	if (FAILED(r) || WaitForSingleObject(d->hilo, 0) != WAIT_OBJECT_0)
+		d->cancelar = 1;
+	WaitForSingleObject(d->hilo, INFINITE);
+	CloseHandle(d->hilo);
+	if (d->cancelar && d->cerrojo) {
+		CloseHandle(d->cerrojo);
+		d->cerrojo = NULL;
+	}
+	return d->cerrojo != NULL;
+}
+
+/* Pide cerrar OBS, lanza el instalador (que espera a que se cierre) y cierra OBS. */
+static void instalar(struct descarga *d, HWND obs)
+{
+	const bool en_marcha = obs_frontend_streaming_active() || obs_frontend_recording_active();
+	const TASKDIALOG_BUTTON botones[] = {{100, L"Cerrar OBS e instalar"}, {101, L"Ahora no"}};
+	const TASKDIALOGCONFIG cfg = {
+		.cbSize = sizeof(cfg), .hwndParent = obs, .dwFlags = TDF_ALLOW_DIALOG_CANCELLATION,
+		.pszWindowTitle = L"" AVISO_NOMBRE, .pszMainInstruction = L"Necesitas cerrar OBS para instalar",
+		.pszContent = en_marcha ? L"Cuidado: estás emitiendo o grabando, y al cerrar OBS se cortará."
+					: L"Tus ajustes se conservan. Cuando termine, vuelve a abrir OBS.",
+		.pszMainIcon = en_marcha ? TD_WARNING_ICON : TD_INFORMATION_ICON,
+		.cButtons = 2, .pButtons = botones, .nDefaultButton = en_marcha ? 101 : 100};
+	int boton = 0;
+	if (FAILED(dialogo(&cfg, &boton)) || boton != 100)
+		return;
+	/* "runas": el permiso de administrador se pide antes de cerrar nada; si se rechaza, OBS sigue abierto. */
+	SHELLEXECUTEINFOW e = {.cbSize = sizeof(e), .fMask = SEE_MASK_NOASYNC, .hwnd = obs, .lpVerb = L"runas",
+			       .lpFile = d->ruta, .lpParameters = L"/SILENT /NORESTART /ESPERAOBS",
+			       .nShow = SW_SHOWNORMAL};
+	if (ShellExecuteExW(&e))
+		PostMessageW(obs, WM_CLOSE, 0, 0);
+}
+
+static void abrir_pagina(void)
+{
+	wchar_t pagina[128];
+	_snwprintf(pagina, 127, DESCARGA, ultima);
+	pagina[127] = 0;
+	ShellExecuteW(NULL, L"open", pagina, NULL, NULL, SW_SHOWNORMAL);
 }
 
 /* Corre en el hilo de la interfaz de OBS. */
 static void mostrar(void *nada)
 {
 	UNUSED_PARAMETER(nada);
+	HWND obs = obs_frontend_get_main_window_handle();
 	wchar_t texto[256];
-	wchar_t pagina[128];
 	_snwprintf(texto, 255,
 		   L"Hay una versión nueva de " AVISO_NOMBRE L": %hs (tienes la %hs).\n\n"
-		   L"¿Quieres abrir la página de descarga?\n\n"
-		   L"Para instalarla: cierra OBS y ejecuta el instalador nuevo. Tus ajustes se conservan.",
+		   L"¿Quieres actualizar ahora?",
 		   ultima + strlen(AVISO_PREFIJO), NEOFX_VERSION);
 	texto[255] = 0;
-	if (MessageBoxW(GetActiveWindow(), texto, L"" AVISO_NOMBRE, MB_YESNO | MB_ICONINFORMATION) == IDYES) {
-		_snwprintf(pagina, 127, DESCARGA, ultima);
-		pagina[127] = 0;
-		ShellExecuteW(NULL, L"open", pagina, NULL, NULL, SW_SHOWNORMAL);
+	if (MessageBoxW(obs, texto, L"" AVISO_NOMBRE, MB_YESNO | MB_ICONINFORMATION) != IDYES)
+		return;
+
+	struct descarga d = {.etiqueta = ultima};
+	if (descargar_con_ventana(&d, obs)) {
+		instalar(&d, obs);
+		CloseHandle(d.cerrojo);
+	} else if (!d.cancelar &&
+		   MessageBoxW(obs, L"No se ha podido descargar. ¿Abrir la página de descarga?", L"" AVISO_NOMBRE,
+			       MB_YESNO | MB_ICONWARNING) == IDYES) {
+		abrir_pagina();
 	}
 }
 

@@ -17,12 +17,16 @@ OBS_DECLARE_MODULE() /* aviso.c lo necesita */
 
 #define CX 1920
 #define CY 1080
+#ifndef PUERTO
 #define PUERTO 47800
+#endif
 #define BITS 16
 #define BLOQUE 64
 #define FOTOGRAMAS 600
 #define CADA 60 /* un destello con pitido cada segundo */
 #define DURA 6
+/* El sonido se entrega 100 ms tarde, como en un PC con búfer de audio: así la imagen tiene que esperarlo. */
+#define ATRASO 6
 
 static int errores;
 static uint64_t dibujado[1 << BITS]; /* a que hora se dibujo cada numero */
@@ -82,13 +86,13 @@ static void patron_tick(void *p, float s)
 	dibujado[n] = os_gettime_ns();
 	static int16_t pitido[800 * 2];
 	for (int i = 0; i < 800; i++)
-		pitido[i * 2] = pitido[i * 2 + 1] = n % CADA < DURA ? (i / 24 % 2 ? 12000 : -12000) : 0;
+		pitido[i * 2] = pitido[i * 2 + 1] = (n - ATRASO) % CADA < DURA ? (i / 24 % 2 ? 12000 : -12000) : 0;
 	struct obs_source_audio a = {.data = {(const uint8_t *)pitido},
 				     .frames = 800,
 				     .speakers = SPEAKERS_STEREO,
 				     .format = AUDIO_FORMAT_16BIT,
 				     .samples_per_sec = 48000,
-				     .timestamp = obs_get_video_frame_time()};
+				     .timestamp = obs_get_video_frame_time() - ATRASO * 16666667ULL};
 	obs_source_output_audio(p, &a);
 }
 
@@ -248,6 +252,7 @@ static int soltar(obs_source_t *s)
 #define MARCAS 16
 static uint64_t destellos[MARCAS], pitidos[MARCAS];
 static volatile LONG n_pitidos;
+static uint64_t oido[MARCAS], visto[MARCAS]; /* cuándo llegó cada uno a este OBS */
 
 static void al_oir(void *p, obs_source_t *s, const struct audio_data *d, bool mudo)
 {
@@ -260,8 +265,10 @@ static void al_oir(void *p, obs_source_t *s, const struct audio_data *d, bool mu
 		if (fabsf(m[i]) < 0.1f)
 			continue;
 		const uint64_t t = d->timestamp + i * 1000000000ULL / 48000;
-		if (t > ultimo + 500000000ULL && n_pitidos < MARCAS)
+		if (t > ultimo + 500000000ULL && n_pitidos < MARCAS) {
+			oido[n_pitidos] = os_gettime_ns();
 			pitidos[n_pitidos++] = t;
+		}
 		ultimo = t;
 	}
 }
@@ -279,8 +286,10 @@ static void probar_sincronia(void)
 		struct obs_source_frame *f = obs_source_get_frame(r);
 		if (f) {
 			const bool blanco = f->data[0][328 * f->linesize[0] + 960] > 128;
-			if (blanco && !antes && n_destellos < MARCAS)
+			if (blanco && !antes && n_destellos < MARCAS) {
+				visto[n_destellos] = os_gettime_ns();
 				destellos[n_destellos++] = f->timestamp;
+			}
 			antes = blanco;
 			obs_source_release_frame(r, f);
 		}
@@ -289,12 +298,13 @@ static void probar_sincronia(void)
 	obs_source_remove_audio_capture_callback(r, al_oir, NULL);
 
 	int parejas = 0;
-	double peor = 0, suma = 0;
+	double peor = 0, suma = 0, tarde = -1000;
 	for (int i = 0; i < n_destellos; i++)
 		for (int k = 0; k < n_pitidos; k++) {
 			const double ms = ((double)pitidos[k] - (double)destellos[i]) / 1e6;
 			if (fabs(ms) < 500) {
 				parejas++;
+				tarde = fmax(tarde, ((double)oido[k] - (double)visto[i]) / 1e6);
 				suma += ms;
 				if (fabs(ms) > fabs(peor))
 					peor = ms;
@@ -304,6 +314,8 @@ static void probar_sincronia(void)
 	       n_pitidos, parejas ? suma / parejas : 0, peor);
 	comprobar(parejas >= 6, "llega el audio con la imagen");
 	comprobar(parejas && fabs(peor) < 40, "audio e imagen a menos de 40 ms");
+	printf("       el sonido llega como mucho %.1f ms despues que su imagen\n", tarde);
+	comprobar(parejas && tarde < 25, "la imagen espera al sonido");
 	soltar(r);
 }
 
@@ -341,6 +353,26 @@ static bool mandar_falso(SOCKET escucha, const void *datos, int n)
 	Sleep(300);
 	closesocket(s);
 	return true;
+}
+
+/* Baja de verdad la 0.2.0 publicada, con su ventana de progreso, y comprueba la huella. */
+static void probar_actualizacion(void)
+{
+	static const char json[] = "{\"assets\": [{\"digest\": \"sha256:"
+				   "0000000000000000000000000000000000000000000000000000000000000000\", "
+				   "\"browser_download_url\": \"https://ejemplo.com/x-instalador.exe\"}]}";
+	char url[512], sha[65];
+	comprobar(!buscar_instalador(json, url, sizeof(url), sha), "actualizar: no acepta un instalador de otro sitio");
+	comprobar(huella_coincide("abc", 3, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") &&
+			  !huella_coincide("abd", 3, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+		  "actualizar: la huella distingue un archivo cambiado");
+	struct descarga d = {.etiqueta = "link-v0.2.0"};
+	const bool bien = descargar_con_ventana(&d, NULL);
+	comprobar(bien, "actualizar: descarga la 0.2.0 publicada y la huella coincide");
+	if (bien) {
+		CloseHandle(d.cerrojo);
+		DeleteFileW(d.ruta);
+	}
 }
 
 static void probar_aviso(void)
@@ -472,6 +504,7 @@ int main(int argc, char **argv)
 	probar_atasco();
 	probar_basura();
 	probar_aviso();
+	probar_actualizacion();
 
 	r = crear_receptor("10.255.255.1");
 	Sleep(300);

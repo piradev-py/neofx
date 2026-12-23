@@ -18,7 +18,7 @@ if ($Plugin -eq 'neofx-link') {
     $extra = "-I$raiz\.herramientas\ffmpeg", "$(Split-Path $obs)\avcodec-62.dll", "$(Split-Path $obs)\avutil-60.dll", '-lws2_32'
 }
 gcc -std=gnu17 -O2 -Wall -Wextra -shared -static-libgcc -s "-DNEOFX_VER=$version" "-I$raiz\.herramientas\config" "-I$raiz\.herramientas\obs-studio\libobs" `
-    -o "$salida\bin\64bit\$Plugin.dll" (Get-ChildItem "$raiz\$Plugin\*.c").FullName $obs "$(Split-Path $obs)\obs-frontend-api.dll" -lwinhttp -lshell32 -luser32 @extra
+    -o "$salida\bin\64bit\$Plugin.dll" (Get-ChildItem "$raiz\$Plugin\*.c").FullName $obs "$(Split-Path $obs)\obs-frontend-api.dll" -lwinhttp -lbcrypt -lshell32 -luser32 @extra
 if ($LASTEXITCODE) { throw "No compila $Plugin" }
 "Compilado: $salida"
 if ($Instalar) {

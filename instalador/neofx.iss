@@ -1,6 +1,6 @@
 ﻿; Instalador de NeoFX. Se genera con empaquetar.ps1, que antes compila los tres plugins.
 ; Con /DPRUEBA=<carpeta> sale una variante que instala ahi, sin permisos de administrador ni tocar OBS.
-#define Version "0.9.2"
+#define Version "0.9.3"
 #define Salida "..\.herramientas\salida"
 
 [Setup]
@@ -13,10 +13,10 @@ OutputBaseFilename=NeoFX-prueba
 #define Plugins PRUEBA + "\plugins"
 #else
 AppId={{3C1E1B9D-6B3B-4C0E-8B53-6F0A7B5E2D47}
-AppName=NeoFX
+AppName=NeoFX Visual
 DefaultDirName={autopf}\NeoFX
 PrivilegesRequired=admin
-OutputBaseFilename=NeoFX-{#Version}-instalador
+OutputBaseFilename=NeoFX-Visual-{#Version}-instalador
 #define Plugins "{commonappdata}\obs-studio\plugins"
 #endif
 AppVersion={#Version}
@@ -57,7 +57,7 @@ es.AntesDeQuitar=Antes de desinstalar, abre OBS y apaga los modos Charlar y Reac
 en.AntesDeQuitar=Before uninstalling, open OBS and turn off the Chat and React modes if any is active. Otherwise your sources will stay where the mode placed them.%n%nContinue uninstalling?
 
 [Types]
-Name: "full"; Description: "NeoFX"; Flags: iscustom
+Name: "full"; Description: "NeoFX Visual"; Flags: iscustom
 
 [Components]
 Name: "video"; Description: "{cm:Video}"; Types: full

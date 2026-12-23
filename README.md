@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/piradev-py/neofx/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20DESCARGAR%20GRATIS-NeoFX%20para%20Windows-8b3dff?style=for-the-badge&labelColor=1a0f33" alt="Descargar NeoFX gratis" height="46"></a>
+  <a href="https://github.com/piradev-py/neofx/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20DESCARGAR%20GRATIS-NeoFX%20Visual%20para%20Windows-8b3dff?style=for-the-badge&labelColor=1a0f33" alt="Descargar NeoFX Visual gratis" height="46"></a>
   <a href="https://github.com/piradev-py/neofx/releases?q=NeoFX+Link"><img src="https://img.shields.io/badge/%E2%AC%87%EF%B8%8F%20DESCARGAR%20GRATIS-NeoFX%20Link%3A%20de%20un%20PC%20a%20otro-5fe0ff?style=for-the-badge&labelColor=1a0f33" alt="Descargar NeoFX Link gratis" height="46"></a>
 </p>
 
@@ -19,13 +19,13 @@
   <img src="https://img.shields.io/badge/licencia-GPL%20v2-ff6ad5?style=flat-square" alt="Licencia GPL v2">
 </p>
 
-<h3 align="center">Haz que tu directo parezca profesional sin saber de edición.<br>Tres plugins de efectos gratis para OBS, y NeoFX Link para emitir desde un segundo PC sin capturadora.</h3>
+<h3 align="center">Haz que tu directo parezca profesional sin saber de edición.<br>NeoFX Visual: efectos gratis para OBS. Y NeoFX Link para emitir desde un segundo PC sin capturadora.</h3>
 
 <p align="center"><sub><i>English: free, lightweight, beginner-friendly OBS Studio plugins: 13 camera styles, one-scene "Chat" and "React" layouts, and a stinger maker with your logo. Plus NeoFX Link: send video and audio from your gaming PC to your streaming PC, no capture card.</i></sub></p>
 
 <br>
 
-## ✨ Qué puedes hacer
+## ✨ NeoFX Visual: qué puedes hacer
 
 <table>
 <tr>
@@ -112,7 +112,7 @@ Barridos, cortina, puertas, círculo, ola, fluido, pintura y glitch.
 
 | Paso | Qué hacer |
 |:-:|---|
-| **1** | [**Descarga el instalador**](https://github.com/piradev-py/neofx/releases/latest) (`NeoFX-…-instalador.exe`, en *Assets*). |
+| **1** | [**Descarga el instalador**](https://github.com/piradev-py/neofx/releases/latest) (`NeoFX-Visual-…-instalador.exe`, en *Assets*). |
 | **2** | **Cierra OBS** y abre el instalador. Puedes elegir qué plugins quieres. |
 | **3** | **Abre OBS** y búscalos en *Filtros* o en *Transiciones de escena*. ¡Ya está! |
 
@@ -157,6 +157,10 @@ Medio minuto cada uno. Pulsa la imagen y se abre en YouTube.
 <br>
 
 ## 📝 Novedades
+
+### 0.9.3
+
+- ✨ **Los efectos pasan a llamarse NeoFX Visual**, para distinguirlos de NeoFX Link. Se instala encima de tu versión anterior y tus ajustes se conservan.
 
 ### 0.9.2
 

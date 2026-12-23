@@ -22,7 +22,7 @@
 
 /* neofx-link\/aviso.c incluye este archivo con sus propios valores: sus etiquetas son link-v1.2.3. */
 #ifndef AVISO_NOMBRE
-#define AVISO_NOMBRE "NeoFX"
+#define AVISO_NOMBRE "NeoFX Visual"
 #define AVISO_PREFIJO ""
 #define AVISO_CONSULTA L"/repos/piradev-py/neofx/releases/latest"
 #endif

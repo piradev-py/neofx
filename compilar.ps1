@@ -4,11 +4,9 @@ $ErrorActionPreference = 'Stop'
 $raiz = $PSScriptRoot
 $obs = "$env:ProgramFiles\obs-studio\bin\64bit\obs.dll"
 $env:PATH = "$raiz\.herramientas\compilador\w64devkit\bin;$env:PATH"
-# NeoFX Link se publica aparte, con su propio número de versión.
-$iss = if ($Plugin -eq 'neofx-link') { 'neofx-link.iss' } else { 'neofx.iss' }
+# NeoFX Link y Overlay se publican aparte, cada uno con su propio número de versión.
+$iss = if ($Plugin -in 'neofx-link', 'neofx-overlay') { "$Plugin.iss" } else { 'neofx.iss' }
 $version = [regex]::Match((Get-Content -Raw "$raiz\instalador\$iss"), '#define Version "([^"]+)"').Groups[1].Value
-# shortcut: Overlay aún no tiene instalador; cuando exista neofx-overlay.iss, su versión saldrá de ahí.
-if ($Plugin -eq 'neofx-overlay') { $version = '0.9.0' }
 $salida = "$raiz\.herramientas\salida\$Plugin"
 New-Item -ItemType Directory -Force "$salida\bin\64bit" | Out-Null
 if (Test-Path "$salida\data") { Remove-Item -Recurse -Force "$salida\data" }

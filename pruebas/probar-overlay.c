@@ -191,6 +191,7 @@ static const uint8_t *en(int x, int y)
 	return px + ((size_t)y * CX + x) * 4;
 }
 
+
 static void comprobar(bool bien, const char *que)
 {
 	printf("%s  %s\n", bien ? "ok   " : "FALLO", que);
@@ -334,32 +335,51 @@ int main(int argc, char **argv)
 		comprobar(memcmp(previo, px, sizeof(px)) != 0, "el fondo se mueve");
 		printf("       %s: %.4f ms por fotograma\n", fondos[i], coste(fondo));
 	}
-	obs_source_t *cartel = obs_source_create("neofx_cartel", "cartel", NULL, NULL);
-	obs_set_output_source(0, cartel);
-	const char *const tipos[] = {"inicio", "pausa", "fin"};
-	for (int i = 0; i < 3; i++) {
-		poner(cartel, "tipo", i);
-		esperar_fotogramas(90);
-		snprintf(ruta, sizeof(ruta), "%s/cartel-%s.bmp", argv[4], tipos[i]);
-		capturar(cartel, ruta);
-		comprobar(en(5, 5)[3] == 255, "el cartel con fondo es opaco");
-		printf("       cartel %s: %.4f ms por fotograma\n", tipos[i], coste(cartel));
-	}
-	poner(cartel, "tipo", 0);
-	obs_data_t *sin = obs_data_create();
-	obs_data_set_string(sin, "estilo", "ninguno");
-	obs_source_update(cartel, sin);
-	obs_data_release(sin);
-	esperar_fotogramas(90);
-	capturar(cartel, ruta);
-	comprobar(en(5, 5)[3] == 0, "sin fondo es transparente");
+	/* El botón de Herramientas: tres escenas con fuentes normales, sin repetirlas si ya existen. */
+	int (*crear)(void) = (int (*)(void))GetProcAddress(GetModuleHandleA("neofx-overlay.dll"), "neofx_crear_carteles");
+	comprobar(crear && crear() == 3, "crea las tres escenas de carteles");
+	comprobar(crear && crear() == 0, "no las repite");
+	obs_source_t *inicio = obs_get_source_by_name("NeoFX - Inicio");
+	obs_scene_t *escena = inicio ? obs_scene_from_source(inicio) : NULL;
+	const char *const piezas[] = {"Fondo · Inicio", "Logo · Inicio", "Título · Inicio", "Frase · Inicio",
+				      "Cuenta atrás · Inicio"};
+	int hay = 0;
+	for (int i = 0; i < 5; i++)
+		hay += escena && obs_scene_find_source(escena, piezas[i]) != NULL;
+	comprobar(hay == 5, "la escena de inicio tiene sus cinco fuentes");
+	obs_set_output_source(0, inicio);
+	esperar_fotogramas(30);
+	snprintf(ruta, sizeof(ruta), "%s/cartel-inicio.bmp", argv[4]);
+	capturar(inicio, ruta);
+	comprobar(en(5, 5)[3] == 255, "el fondo llena el lienzo");
+	memcpy(previo, px, sizeof(px));
+	obs_source_t *cuenta = obs_get_source_by_name("Cuenta atrás · Inicio");
+	const uint32_t ancho_cuenta = cuenta ? obs_source_get_width(cuenta) : 0;
+	comprobar(ancho_cuenta > 100, "la cuenta atrás se dibuja");
+	obs_source_release(cuenta);
+	obs_data_t *quieto = obs_data_create();
+	obs_data_set_int(quieto, "velocidad", 0);
+	obs_source_t *fondo_inicio = obs_get_source_by_name("Fondo · Inicio");
+	obs_source_update(fondo_inicio, quieto);
+	obs_data_release(quieto);
+	obs_source_release(fondo_inicio);
+	esperar_fotogramas(10);
+	capturar(inicio, ruta);
 	memcpy(previo, px, sizeof(px));
 	esperar_fotogramas(75);
-	capturar(cartel, ruta);
+	capturar(inicio, ruta);
 	comprobar(memcmp(previo, px, sizeof(px)) != 0, "la cuenta atrás avanza");
 
 	obs_set_output_source(0, NULL);
-	obs_source_release(cartel);
+	obs_source_release(inicio);
+	/* Las escenas y sus fuentes se quitan antes de cerrar, para que no cuenten como fugas. */
+	const char *const escenas[] = {"NeoFX - Inicio", "NeoFX - Pausa", "NeoFX - Fin"};
+	for (int i = 0; i < 3; i++) {
+		obs_source_t *e = obs_get_source_by_name(escenas[i]);
+		if (e)
+			obs_source_remove(e);
+		obs_source_release(e);
+	}
 	obs_source_release(fondo);
 	obs_source_release(banner);
 	obs_source_release(imagen);

@@ -133,31 +133,96 @@ html{scroll-padding-top:90px}
 .ov .b:hover,.b.o:hover{background:var(--o)}
 .fondos{margin-top:56px}
 .fondos img{width:100%}
+
+/* diseño sobrio: textos contenidos, etiquetas monoespaciadas y tarjetas de borde fino */
+:root{--f:#08070c;--l:#ffffff17;--card:#ffffff06;--mono:"Cascadia Mono",Consolas,ui-monospace,monospace}
+body{font-size:16px;line-height:1.6;background:radial-gradient(#ffffff0d 1px,transparent 1.2px) 0 0/26px 26px,var(--f)}
+h1,h2,h3,.nom{font-family:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;font-weight:700;letter-spacing:-.025em}
+h1{font-size:clamp(34px,4.6vw,54px);line-height:1.06}
+h2{font-size:clamp(26px,3.2vw,34px);line-height:1.12;margin-bottom:10px}
+h3{font-size:20px;font-weight:600}
+section{padding-top:clamp(64px,8vh,88px)}
+.intro{font-size:16px}
+.cat,.via .nom small,.cat.lk,.sep{font:12px/1.6 var(--mono);letter-spacing:.12em;text-transform:uppercase}
+body>header{background:#08070ccc}
+body>header nav{display:grid;grid-template-columns:1fr auto 1fr;gap:16px}
+nav strong{margin:0;justify-self:start}nav img{width:112px}
+.menu{display:flex;gap:2px;padding:4px;border:1px solid var(--l);border-radius:999px;background:var(--card)}
+.menu a{padding:5px 14px;border-radius:999px;font-size:14px}.menu a:hover{background:#ffffff12}
+nav a.b{justify-self:end;color:var(--f);padding:9px 18px;font:700 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;border-radius:8px}
+.b{border-radius:8px;font-size:15px;padding:11px 20px}
+.hero{display:grid;grid-template-columns:1fr 1.15fr;gap:48px;align-items:center;text-align:left;padding:56px 28px 24px}
+.hero .logo{width:240px;margin:0 0 20px;filter:drop-shadow(0 8px 24px #8b5cff66);animation:none}
+.hero h1{margin:0;max-width:16ch}
+.hero p{margin:18px 0 0;font-size:16px;max-width:38ch}
+.acciones{justify-content:flex-start;margin-top:26px}
+.hero p.nota{font:12px/1.6 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--c);margin-top:18px;max-width:none}
+.mosaico{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px;border:1px solid var(--l);border-radius:14px;background:var(--card);box-shadow:0 40px 100px -40px #7c5cff66}
+.mosaico a{position:relative;display:block;overflow:hidden;border-radius:8px;aspect-ratio:16/9}
+.mosaico img,.mosaico video{width:100%;height:100%;object-fit:cover;border-radius:0;transition:transform .35s}
+.mosaico a:hover img,.mosaico a:hover video{transform:scale(1.05)}
+.mosaico span{position:absolute;left:8px;bottom:8px;padding:2px 8px;border-radius:5px;background:#08070ccc;font:11px/1.6 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.elige{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;border:0;margin-top:40px}
+.via{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:22px;border:1px solid var(--l);border-radius:14px;background:var(--card);transition:border-color .2s}
+.via:hover{padding-left:22px;border-color:#ffffff40}
+.via .nom{font-size:22px}
+.via p{font-size:15px;flex:1}
+.mas{font-size:14px}
+.cinta{margin-top:56px;padding:12px 0}
+.cinta span{font:12px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--g);-webkit-text-stroke:0;padding:0 22px}
+.fila{margin-top:16px;gap:32px;padding:16px;border:1px solid var(--l);border-radius:14px;background:var(--card)}
+.fila p{font-size:15px}
+.intro+.fila,.puente+.fila{margin-top:32px}
+.ruta{font:12px/1.7 var(--mono)}
+.sep{margin-top:48px}
+.video{max-width:760px;margin:32px auto 0}
+.dato{margin-top:40px;padding:24px 0}.dato b{font:700 clamp(44px,6vw,64px)/1 "Segoe UI Variable Display","Segoe UI",sans-serif}
+.dos{margin-top:40px;gap:40px;font-size:15px}
+ol li::before{font:13px var(--mono)}
+.fondos{margin-top:32px}
+summary{font-size:16px}details{padding:16px 0}
+footer{margin-top:96px}
+@media (max-width:900px){
+.hero,.elige{grid-template-columns:1fr;gap:28px}.elige{gap:12px}
+body>header nav{grid-template-columns:1fr auto}
+.menu{grid-row:2;grid-column:1/-1;justify-content:space-between}.menu a{padding:4px 8px}
+html{scroll-padding-top:120px}
+}
 </style>
 </head>
 <body>
 <header class="c">
 <nav>
 <strong><a href="#" aria-label="NeoFX: volver al inicio"><img src="img/logotipo.png" alt="NeoFX" width="1200" height="401"></a></strong>
+<div class="menu">
 <a href="#efectos">Visual</a>
 <a href="#link">Link</a>
 <a href="#overlay">Overlay</a>
 <a href="#instalar">Instalar</a>
 <a href="#dudas">Dudas</a>
+</div>
+<a class="b" href="#descargas">Descargar</a>
 </nav>
 </header>
 <div class="escena">
 <canvas id="luces" aria-hidden="true"></canvas>
 <div class="c hero">
+<div>
 <img class="logo" src="img/logotipo.png" alt="NeoFX" width="1200" height="401">
 <h1>Tu directo, <span>mejor en un clic.</span></h1>
 <p>Plugins gratis para OBS, pensados para quien está empezando. Sin curvas, sin ajustes raros.</p>
 <div class="acciones"><a class="b" href="#descargas">Descargar gratis</a><a class="b s" href="#efectos">Ver qué hace</a></div>
+<p class="nota">Sin marcas de agua · Software libre</p>
 </div>
-<div class="c marco"><div class="ventana" id="ventana">
-<div class="barra"><i></i><i></i><i></i><span>NeoFX Visual en OBS</span></div>
-<video src="img/estilos.mp4" poster="img/estilos.jpg" autoplay muted loop playsinline aria-label="Los estilos de NeoFX aplicados a una cámara"></video>
-</div></div>
+<div class="mosaico">
+<a href="#efectos"><video src="img/estilos.mp4" poster="img/estilos.jpg" autoplay muted loop playsinline aria-label="Estilos de cámara"></video><span>Estilos</span></a>
+<a href="#efectos"><video src="img/escenas.mp4" poster="img/escenas.jpg" autoplay muted loop playsinline aria-label="Modos de escena"></video><span>Escenas</span></a>
+<a href="#efectos"><video src="img/stinger.mp4" poster="img/stinger.jpg" autoplay muted loop playsinline aria-label="Transición stinger"></video><span>Stinger</span></a>
+<a href="#overlay"><img src="img/overlay-cartel.jpg" alt="Cartel de inicio"><span>Carteles</span></a>
+<a href="#overlay"><img src="img/overlay-marco.jpg" alt="Marco de cámara"><span>Marco</span></a>
+<a href="#overlay"><img src="img/overlay-fondos.jpg" alt="Fondos animados"><span>Fondos</span></a>
+</div>
+</div>
 </div>
 <main class="c">
 <div class="elige" id="descargas">
@@ -311,10 +376,6 @@ if (!quieto && 'IntersectionObserver' in window) {
   }), {rootMargin: '0px 0px -8% 0px'});
   document.querySelectorAll('main .via, main h2, .fila, .tres, .video, .dato, .puente, .dos, .fondos, details').forEach(e => { e.classList.add('r'); ver.observe(e); });
 }
-// La ventana empieza inclinada y se endereza al bajar.
-const ventana = document.getElementById('ventana');
-const girar = () => ventana.style.setProperty('--giro', quieto ? '0deg' : Math.max(0, 16 - scrollY / 22) + 'deg');
-addEventListener('scroll', girar, {passive: true}); girar();
 // Fondo: hilos de luz que ondulan y siguen un poco al ratón. Se detiene fuera de la vista.
 (() => {
   const l = document.getElementById('luces'), g = l.getContext('2d');

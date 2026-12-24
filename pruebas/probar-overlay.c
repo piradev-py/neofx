@@ -1,4 +1,4 @@
-/* Prueba NeoFX Overlay (Marco, Banner y Fondos) en el libobs instalado, sin abrir OBS.
+/* Prueba NeoFX Overlay (Marco, Banner, Fondos y Carteles) en el libobs instalado, sin abrir OBS.
  * Uso, desde <OBS>/bin/64bit: probar-overlay <dll> <carpeta data> <imagen> <carpeta salida> */
 #include <obs.h>
 #include <stdio.h>
@@ -334,7 +334,32 @@ int main(int argc, char **argv)
 		comprobar(memcmp(previo, px, sizeof(px)) != 0, "el fondo se mueve");
 		printf("       %s: %.4f ms por fotograma\n", fondos[i], coste(fondo));
 	}
+	obs_source_t *cartel = obs_source_create("neofx_cartel", "cartel", NULL, NULL);
+	obs_set_output_source(0, cartel);
+	const char *const tipos[] = {"inicio", "pausa", "fin"};
+	for (int i = 0; i < 3; i++) {
+		poner(cartel, "tipo", i);
+		esperar_fotogramas(90);
+		snprintf(ruta, sizeof(ruta), "%s/cartel-%s.bmp", argv[4], tipos[i]);
+		capturar(cartel, ruta);
+		comprobar(en(5, 5)[3] == 255, "el cartel con fondo es opaco");
+		printf("       cartel %s: %.4f ms por fotograma\n", tipos[i], coste(cartel));
+	}
+	poner(cartel, "tipo", 0);
+	obs_data_t *sin = obs_data_create();
+	obs_data_set_string(sin, "estilo", "ninguno");
+	obs_source_update(cartel, sin);
+	obs_data_release(sin);
+	esperar_fotogramas(90);
+	capturar(cartel, ruta);
+	comprobar(en(5, 5)[3] == 0, "sin fondo es transparente");
+	memcpy(previo, px, sizeof(px));
+	esperar_fotogramas(75);
+	capturar(cartel, ruta);
+	comprobar(memcmp(previo, px, sizeof(px)) != 0, "la cuenta atrás avanza");
+
 	obs_set_output_source(0, NULL);
+	obs_source_release(cartel);
 	obs_source_release(fondo);
 	obs_source_release(banner);
 	obs_source_release(imagen);

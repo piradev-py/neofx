@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NeoFX para OBS: efectos gratis y vídeo de un PC a otro sin capturadora</title>
-<meta name="description" content="Plugins gratis y fáciles para OBS: 13 estilos de cámara, modos Charlar y Reaccionar, stinger con tu logo y NeoFX Link para jugar en un PC y emitir en otro sin capturadora.">
+<meta name="description" content="Plugins gratis y fáciles para OBS: 13 estilos de cámara, modos Charlar y Reaccionar, stinger con tu logo, carteles y fondos animados, y NeoFX Link para jugar en un PC y emitir en otro sin capturadora.">
 <link rel="canonical" href="https://neofxobs.com/">
 <link rel="icon" href="favicon.ico">
 <meta property="og:type" content="website">
@@ -14,7 +14,7 @@
 <meta property="og:image" content="https://neofxobs.com/img/banner.jpg">
 <meta name="theme-color" content="#0d0b12">
 <style>
-:root{--f:#0d0b12;--t:#f2f0f5;--g:#9a95a8;--l:#26222f;--v:#a78bfa;--c:#6ee7f9}
+:root{--f:#0d0b12;--t:#f2f0f5;--g:#9a95a8;--l:#26222f;--v:#a78bfa;--c:#6ee7f9;--o:#f472b6}
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 body{background:var(--f);color:var(--t);font:17px/1.65 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -129,6 +129,10 @@ html{scroll-padding-top:90px}
 @media (max-width:760px){body>header nav{padding:10px 20px;gap:4px 16px}html{scroll-padding-top:112px}}
 .cat{color:var(--v);font:600 17px Bahnschrift,"Segoe UI",sans-serif;margin-bottom:8px}
 .cat.lk{color:var(--c)}
+.cat.ov,.via.ov .nom small{color:var(--o)}
+.ov .b:hover,.b.o:hover{background:var(--o)}
+.fondos{margin-top:56px}
+.fondos img{width:100%}
 </style>
 </head>
 <body>
@@ -137,6 +141,7 @@ html{scroll-padding-top:90px}
 <strong><img src="img/logotipo.png" alt="NeoFX" width="1200" height="401"></strong>
 <a href="#efectos">Visual</a>
 <a href="#link">Link</a>
+<a href="#overlay">Overlay</a>
 <a href="#instalar">Instalar</a>
 <a href="#dudas">Dudas</a>
 </nav>
@@ -165,6 +170,11 @@ html{scroll-padding-top:90px}
 <div class="nom"><small>Si tienes dos PC</small>NeoFX Link</div>
 <p>Juega en uno y emite en el otro. Vídeo y sonido por tu red, sin capturadora.</p>
 <a class="b" data-descarga="link-v" href="https://github.com/piradev-py/neofx/releases?q=NeoFX+Link">Descargar Link</a>
+</div>
+<div class="via ov">
+<div class="nom"><small>Para vestir tu directo</small>NeoFX Overlay</div>
+<p>Marco para tu cámara, banner, fondos animados y carteles de inicio, pausa y fin.</p>
+<a class="b" data-descarga="overlay-v" href="https://github.com/piradev-py/neofx/releases?q=NeoFX+Overlay">Descargar Overlay</a>
 </div>
 </div>
 <p class="mas">Windows de 64 bits y OBS Studio 33 o posterior. ¿Sale un aviso azul al instalar? <a href="#aviso">Mira qué pulsar</a>.</p>
@@ -232,6 +242,31 @@ html{scroll-padding-top:90px}
 </div>
 </section>
 
+<section id="overlay">
+<p class="cat ov">NeoFX Overlay</p>
+<h2>Viste tu directo</h2>
+<p class="intro">Lo que va encima de la imagen, hecho dentro de OBS y sin páginas web de por medio.</p>
+<div class="fila">
+<img class="m" loading="lazy" src="img/overlay-cartel.jpg" alt="Cartel «Empezamos pronto» con cuenta atrás sobre un fondo animado" width="1280" height="720">
+<div><h3>Carteles en un clic</h3><p>Crea las escenas de inicio, pausa y fin, con su fondo, sus textos y la cuenta atrás. Después mueves todo con el ratón.</p><p class="ruta">Herramientas → NeoFX: Overlay → Crear mis carteles</p></div>
+</div>
+<div class="fila">
+<img class="m" loading="lazy" src="img/overlay-marco.jpg" alt="Cámara con un marco de esquinas redondeadas y brillo de colores" width="1280" height="720">
+<div><h3>Un marco para tu cámara</h3><p>Esquinas suaves o círculo, borde de dos colores, brillo, sombra y animaciones.</p><p class="ruta">Clic derecho en tu cámara → Filtros → + → NeoFX Marco</p></div>
+</div>
+<div class="fila">
+<img class="m" loading="lazy" src="img/overlay-banner.jpg" alt="Banner con el texto @tuusuario y una barra de color sobre un fondo de ondas" width="1280" height="720">
+<div><h3>Banner para redes y patrocinadores</h3><p>Hasta cuatro textos o imágenes que se turnan solos, con animación de entrada.</p><p class="ruta">Fuentes → + → NeoFX Banner</p></div>
+</div>
+<div class="fondos">
+<h3>Nueve fondos animados</h3>
+<p class="intro">Eliges el estilo y los colores. En nuestras pruebas, en un solo equipo, usaron entre 150 y 430 MB menos de memoria que un vídeo en bucle a 1080p.</p>
+<img loading="lazy" src="img/overlay-fondos.jpg" alt="Los nueve fondos: degradado, ondas, partículas, cuadrícula, hexágonos, aurora, niebla, circuito y tramado" width="1278" height="720" style="margin-top:28px">
+<p class="ruta">Fuentes → + → NeoFX Fondo</p>
+<a class="b o" data-descarga="overlay-v" href="https://github.com/piradev-py/neofx/releases?q=NeoFX+Overlay" style="margin-top:22px">Descargar NeoFX Overlay</a>
+</div>
+</section>
+
 <section id="instalar">
 <h2>Instalar</h2>
 <div class="dos">
@@ -273,7 +308,7 @@ if (!quieto && 'IntersectionObserver' in window) {
     const n = e.target.querySelector('#cifra');
     if (n) { const t0 = performance.now(); (function paso(t) { const k = Math.min(1, (t - t0) / 1100); n.textContent = '−' + Math.round(40 * (1 - (1 - k) ** 3)) + ' %'; if (k < 1) requestAnimationFrame(paso); })(t0); }
   }), {rootMargin: '0px 0px -8% 0px'});
-  document.querySelectorAll('main .via, main h2, .fila, .tres, .video, .dato, .puente, .dos, details').forEach(e => { e.classList.add('r'); ver.observe(e); });
+  document.querySelectorAll('main .via, main h2, .fila, .tres, .video, .dato, .puente, .dos, .fondos, details').forEach(e => { e.classList.add('r'); ver.observe(e); });
 }
 // La ventana empieza inclinada y se endereza al bajar.
 const ventana = document.getElementById('ventana');

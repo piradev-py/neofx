@@ -1,12 +1,10 @@
-/* PROTOTIPO (no se publica): banner de redes y patrocinadores que va rotando sus elementos.
+/* NeoFX Banner: banner de redes y patrocinadores que va rotando sus elementos.
  * El texto y las imágenes los dibujan las fuentes propias de OBS; aquí solo se componen y animan. */
 #include <obs-module.h>
 #include <graphics/vec2.h>
 #include <graphics/vec4.h>
 #include <math.h>
 #include <stdio.h>
-
-OBS_DECLARE_MODULE()
 
 #define N 4
 #define ENTRA_S 0.6f
@@ -56,7 +54,7 @@ struct banner {
 static const char *banner_nombre(void *u)
 {
 	UNUSED_PARAMETER(u);
-	return "NeoFX Banner (prototipo)";
+	return "NeoFX Banner";
 }
 
 /* ---- medidas ---- */
@@ -328,7 +326,7 @@ static void banner_dibujar(void *datos, gs_effect_t *sin_uso)
 	gs_blend_state_pop();
 }
 
-static struct obs_source_info info = {
+struct obs_source_info banner_info = {
 	.id = "neofx_banner",
 	.type = OBS_SOURCE_TYPE_INPUT,
 	.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW,
@@ -344,9 +342,3 @@ static struct obs_source_info info = {
 	.video_render = banner_dibujar,
 	.enum_active_sources = banner_hijas,
 };
-
-bool obs_module_load(void)
-{
-	obs_register_source(&info);
-	return true;
-}

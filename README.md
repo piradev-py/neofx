@@ -14,10 +14,11 @@
 |---|---|---|
 | 🎨 **NeoFX Visual** | 13 estilos de cámara, modos Charlar, Reaccionar y Mover, y transiciones con tu logo | [Última versión](https://github.com/piradev-py/neofx/releases/latest) |
 | 🔗 **NeoFX Link** | Juega en un PC y emite en otro, sin capturadora | [Versiones de Link](https://github.com/piradev-py/neofx/releases?q=NeoFX+Link) |
+| 🖼️ **NeoFX Overlay** | Marco de cámara, banner, fondos animados y carteles de inicio, pausa y fin | [Versiones de Overlay](https://github.com/piradev-py/neofx/releases?q=NeoFX+Overlay) |
 
 Windows de 64 bits y OBS Studio 33 o posterior. Si al instalar sale un aviso azul de Windows, pulsa **«Más información» → «Ejecutar de todas formas»**. Las novedades de cada versión están en [Releases](https://github.com/piradev-py/neofx/releases) y los fallos o ideas, en [Issues](https://github.com/piradev-py/neofx/issues).
 
-<p align="center"><sub><i>English: free, lightweight, beginner-friendly OBS Studio plugins. NeoFX Visual (camera styles, one-scene layouts, stinger maker) and NeoFX Link (send video and audio from your gaming PC to your streaming PC, no capture card).</i></sub></p>
+<p align="center"><sub><i>English: free, lightweight, beginner-friendly OBS Studio plugins. NeoFX Visual (camera styles, one-scene layouts, stinger maker), NeoFX Link (send video and audio from your gaming PC to your streaming PC, no capture card) and NeoFX Overlay (camera frame, banner, animated backgrounds and starting/break/ending screens).</i></sub></p>
 
 <br>
 
@@ -39,8 +40,8 @@ Se compila en Windows con [w64devkit](https://github.com/skeeto/w64devkit) contr
    #define OBS_RELEASE_CANDIDATE 0
    #define OBS_BETA 0
    ```
-4. Con OBS Studio instalado (enlaza contra sus DLL): `./compilar.ps1 -Plugin neofx-video` (o `neofx-escenas`, `neofx-stinger`). Con `-Instalar` lo copia a OBS (ciérralo antes).
-5. El instalador se crea con [Inno Setup](https://jrsoftware.org/isinfo.php) en `.herramientas/innosetup`: `./empaquetar.ps1`.
+4. Con OBS Studio instalado (enlaza contra sus DLL): `./compilar.ps1 -Plugin neofx-video` (o `neofx-escenas`, `neofx-stinger`, `neofx-overlay`). Con `-Instalar` lo copia a OBS (ciérralo antes).
+5. El instalador se crea con [Inno Setup](https://jrsoftware.org/isinfo.php) en `.herramientas/innosetup`: `./empaquetar.ps1` (con `-Link` u `-Overlay` para su instalador propio).
 
 Las pruebas (`pruebas/`, `probar.ps1`) cargan cada plugin en el motor de OBS sin abrir la interfaz. Las imágenes de este README se generan desde `docs/fuente/`.
 

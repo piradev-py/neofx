@@ -2,6 +2,7 @@
  *
  * Hilos: cada fuente tiene el suyo. Para cambiar de IP o destruirla se le manda parar y se le espera;
  * por eso ninguna espera suya pasa de PASO_MS sin mirar `parar`. */
+#include "../neofx-video/icono.h"
 #include "red.h"
 #include "vmx.h"
 #include <libavcodec/avcodec.h>
@@ -523,7 +524,9 @@ struct obs_source_info info_recibir = {
 	.id = "neofx_link_recibir",
 	.type = OBS_SOURCE_TYPE_INPUT,
 	.output_flags = OBS_SOURCE_ASYNC_VIDEO | OBS_SOURCE_AUDIO | OBS_SOURCE_DO_NOT_DUPLICATE,
-	.icon_type = OBS_ICON_TYPE_CAMERA,
+	.icon_type = OBS_ICON_TYPE_CUSTOM,
+	.get_dark_icon = neofx_icono,
+	.get_light_icon = neofx_icono,
 	.get_name = fuente_nombre,
 	.create = fuente_crear,
 	.destroy = fuente_destruir,
@@ -571,7 +574,9 @@ struct obs_source_info info_audio = {
 	.type = OBS_SOURCE_TYPE_INPUT,
 	/* CAP_DISABLED: no sale en «Fuentes → +»; solo la crea el interruptor. */
 	.output_flags = OBS_SOURCE_AUDIO | OBS_SOURCE_DO_NOT_DUPLICATE | OBS_SOURCE_CAP_DISABLED,
-	.icon_type = OBS_ICON_TYPE_AUDIO_INPUT,
+	.icon_type = OBS_ICON_TYPE_CUSTOM,
+	.get_dark_icon = neofx_icono,
+	.get_light_icon = neofx_icono,
 	.get_name = audio_nombre,
 	.create = audio_crear,
 	.destroy = audio_destruir,

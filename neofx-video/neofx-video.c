@@ -1,3 +1,4 @@
+#include "panel.h"
 #include <obs-module.h>
 #include <math.h>
 
@@ -256,10 +257,29 @@ static struct obs_source_info info_estilos = {
 	.video_render = estilos_dibujar,
 };
 
+#define CADENA2(x) #x
+#define CADENA(x) CADENA2(x)
+
+/* Exportada para poder abrirla desde las pruebas. */
+EXPORT void neofx_panel(void *u)
+{
+	UNUSED_PARAMETER(u);
+	static const struct panel p = {
+		.nombre = L"NeoFX: Visual",
+		.version = CADENA(NEOFX_VER),
+		.acento = RGB(139, 61, 255),
+		.descripcion = L"Efectos para tu cámara, modos de escena y transiciones con tu logo.",
+		.ayuda = L"•  Estilos: clic derecho en tu cámara → Filtros → + → «NeoFX: estilo de vídeo».\n"
+			 L"•  Charlar, Reaccionar y Mover: en los filtros de la escena, + → «NeoFX: modo de escena».\n"
+			 L"•  Transición con tu logo: en Transiciones de escena, + → «NeoFX: stinger».",
+	};
+	panel_abrir(&p);
+}
+
 bool obs_module_load(void)
 {
 	obs_register_source(&info_estilos);
-	obs_frontend_add_tools_menu_item("NeoFX Visual: buscar actualizaciones", aviso_menu, NULL);
+	obs_frontend_add_tools_menu_item("NeoFX: Visual", neofx_panel, NULL);
 	aviso_iniciar();
 	return true;
 }

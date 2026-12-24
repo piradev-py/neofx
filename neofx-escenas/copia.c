@@ -1,6 +1,7 @@
 /* Copia de fuente: enseña otra fuente y admite sus propios filtros.
  * OBS comparte los filtros entre todas las apariciones de una misma fuente; aquí no.
  * No captura nada: vuelve a dibujar la imagen que el original ya tiene en la gráfica. */
+#include "../neofx-video/icono.h"
 #include <obs-module.h>
 #include <stdio.h>
 #include <windows.h>
@@ -205,6 +206,9 @@ static obs_properties_t *copia_propiedades(void *datos)
 
 struct obs_source_info info_copia = {
 	.id = "neofx_copia",
+	.icon_type = OBS_ICON_TYPE_CUSTOM,
+	.get_dark_icon = neofx_icono,
+	.get_light_icon = neofx_icono,
 	.type = OBS_SOURCE_TYPE_INPUT,
 	.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW | OBS_SOURCE_SRGB,
 	.get_name = copia_nombre,

@@ -1,4 +1,5 @@
 /* NeoFX Fondos: fondos animados que dibuja la tarjeta gráfica, sin vídeo ni imágenes. */
+#include "../neofx-video/icono.h"
 #include <obs-module.h>
 #include <graphics/vec4.h>
 #include <math.h>
@@ -332,6 +333,9 @@ static void fondo_dibujar(void *datos, gs_effect_t *sin_uso)
 
 struct obs_source_info fondo_info = {
 	.id = "neofx_fondo",
+	.icon_type = OBS_ICON_TYPE_CUSTOM,
+	.get_dark_icon = neofx_icono,
+	.get_light_icon = neofx_icono,
 	.type = OBS_SOURCE_TYPE_INPUT,
 	.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW,
 	.get_name = fondo_nombre,

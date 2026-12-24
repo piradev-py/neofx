@@ -1,5 +1,6 @@
 /* NeoFX Banner: banner de redes y patrocinadores que va rotando sus elementos.
  * El texto y las imágenes los dibujan las fuentes propias de OBS; aquí solo se componen y animan. */
+#include "../neofx-video/icono.h"
 #include <obs-module.h>
 #include <graphics/vec2.h>
 #include <graphics/vec4.h>
@@ -328,6 +329,9 @@ static void banner_dibujar(void *datos, gs_effect_t *sin_uso)
 
 struct obs_source_info banner_info = {
 	.id = "neofx_banner",
+	.icon_type = OBS_ICON_TYPE_CUSTOM,
+	.get_dark_icon = neofx_icono,
+	.get_light_icon = neofx_icono,
 	.type = OBS_SOURCE_TYPE_INPUT,
 	.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW,
 	.get_name = banner_nombre,

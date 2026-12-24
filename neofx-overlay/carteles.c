@@ -1,5 +1,6 @@
 /* NeoFX Carteles: «Herramientas → crear mis carteles» arma las escenas de inicio, pausa y fin con fuentes
  * normales de OBS, que se mueven y editan en la vista previa. Aquí solo está además la cuenta atrás. */
+#include "../neofx-video/icono.h"
 #include <obs-module.h>
 #include <math.h>
 #include <stdio.h>
@@ -150,6 +151,9 @@ static void cuenta_hijas(void *datos, obs_source_enum_proc_t cada, void *param)
 
 struct obs_source_info cuenta_info = {
 	.id = "neofx_cuenta",
+	.icon_type = OBS_ICON_TYPE_CUSTOM,
+	.get_dark_icon = neofx_icono,
+	.get_light_icon = neofx_icono,
 	.type = OBS_SOURCE_TYPE_INPUT,
 	.output_flags = OBS_SOURCE_VIDEO | OBS_SOURCE_CUSTOM_DRAW,
 	.get_name = cuenta_nombre,
@@ -220,8 +224,8 @@ static obs_data_t *texto(const char *que, int tamano, bool gruesa)
 	return a;
 }
 
-/* Devuelve cuántas escenas nuevas ha creado. Las que ya existen no se tocan. */
-EXPORT int neofx_crear_carteles(void)
+/* Crea el cartel `cual`, o todos si es -1, y devuelve cuántas escenas nuevas. Las que ya existen no se tocan. */
+EXPORT int neofx_crear_carteles(int cual)
 {
 	struct obs_video_info v;
 	const bool hay = obs_get_video_info(&v);
@@ -233,6 +237,8 @@ EXPORT int neofx_crear_carteles(void)
 	int creadas = 0;
 
 	for (size_t i = 0; i < sizeof(CARTELES) / sizeof(CARTELES[0]); i++) {
+		if (cual >= 0 && (size_t)cual != i)
+			continue;
 		const char *cartel = CARTELES[i].nombre;
 		char nombre[64];
 		snprintf(nombre, sizeof(nombre), "NeoFX - %s", cartel);
@@ -279,10 +285,4 @@ EXPORT int neofx_crear_carteles(void)
 	if (creadas)
 		obs_frontend_save();
 	return creadas;
-}
-
-void carteles_menu(void *u)
-{
-	UNUSED_PARAMETER(u);
-	blog(LOG_INFO, "[neofx-overlay] %d carteles creados", neofx_crear_carteles());
 }

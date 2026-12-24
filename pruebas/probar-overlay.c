@@ -1,6 +1,8 @@
 /* Prueba NeoFX Overlay (Marco, Banner, Fondos y Carteles) en el libobs instalado, sin abrir OBS.
  * Uso, desde <OBS>/bin/64bit: probar-overlay <dll> <carpeta data> <imagen> <carpeta salida> */
 #include <obs.h>
+#include <sys/stat.h>
+#include <util/platform.h>
 #include <stdio.h>
 #include <string.h>
 #include <windows.h>
@@ -336,9 +338,18 @@ int main(int argc, char **argv)
 		printf("       %s: %.4f ms por fotograma\n", fondos[i], coste(fondo));
 	}
 	/* El botón de Herramientas: tres escenas con fuentes normales, sin repetirlas si ya existen. */
-	int (*crear)(void) = (int (*)(void))GetProcAddress(GetModuleHandleA("neofx-overlay.dll"), "neofx_crear_carteles");
-	comprobar(crear && crear() == 3, "crea las tres escenas de carteles");
-	comprobar(crear && crear() == 0, "no las repite");
+	int (*crear)(int) = (int (*)(int))GetProcAddress(GetModuleHandleA("neofx-overlay.dll"), "neofx_crear_carteles");
+	/* Como hace OBS: pide la ruta y la libera. Si no fuera una copia, aquí se cerraría. */
+	int iconos = 0;
+	for (int i = 0; i < 3; i++) {
+		const char *icono = obs_source_get_dark_icon("neofx_fondo");
+		iconos += icono && os_file_exists(icono);
+		bfree((void *)icono);
+	}
+	comprobar(iconos == 3, "las fuentes traen su icono");
+	comprobar(crear && crear(1) == 1, "crea solo el cartel pedido");
+	comprobar(crear && crear(-1) == 2, "completa los otros dos");
+	comprobar(crear && crear(-1) == 0, "no los repite");
 	obs_source_t *inicio = obs_get_source_by_name("NeoFX - Inicio");
 	obs_scene_t *escena = inicio ? obs_scene_from_source(inicio) : NULL;
 	const char *const piezas[] = {"Fondo · Inicio", "Logo · Inicio", "Título · Inicio", "Frase · Inicio",

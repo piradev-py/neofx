@@ -3,6 +3,7 @@
  * Hilos: `servidor` atiende la red y crea y destruye el codificador; el codificador entrega los
  * paquetes en su propio hilo, que nunca espera a la red: solo los copia a una cola corta. */
 #include "red.h"
+#include "../neofx-video/panel.h"
 #include "vmx.h"
 #include <media-io/audio-io.h>
 #include <sys/stat.h>
@@ -551,10 +552,9 @@ static void montar(HWND w, struct ventana *v)
 		int x, y, cx, cy, id;
 		HFONT fuente;
 	} piezas[] = {
-		{L"STATIC", L"", SS_ICON, 24, 20, 72, 72, 0, v->normal},
-		{L"STATIC", L"NeoFX Link", 0, 112, 26, 320, 34, 0, v->grande},
-		{L"STATIC", L"Versión " CADENA(NEOFX_VER) L"  ·  Pira Gaming", 0, 112, 62, 320, 22, 0, v->normal},
-		{L"STATIC", L"", SS_ETCHEDHORZ, 24, 108, 412, 2, 0, v->normal},
+		{L"STATIC", L"", SS_ICON, 24, 18, 72, 72, PANEL_CABECERA, v->normal},
+		{L"STATIC", L"NeoFX: Link", 0, 112, 26, 320, 34, PANEL_CABECERA, v->grande},
+		{L"STATIC", L"Versión " CADENA(NEOFX_VER) L"  ·  Pira Gaming", 0, 112, 62, 320, 22, PANEL_CABECERA, v->normal},
 		{L"STATIC", L"", 0, 24, 122, 412, 46, ID_ESTADO, v->media},
 		{L"STATIC", L"Enviar por:", 0, 24, 176, 90, 22, 0, v->media},
 		{L"BUTTON", L"GPU", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 124, 176, 70, 22, ID_GPU, v->normal},
@@ -612,7 +612,12 @@ static INT_PTR CALLBACK al_dialogo(HWND w, UINT aviso, WPARAM wp, LPARAM lp)
 		return TRUE;
 	case WM_CTLCOLORDLG:
 		return (INT_PTR)GetStockObject(WHITE_BRUSH);
+	case WM_ERASEBKGND:
+		panel_cabecera((HDC)wp, w, RGB(0, 150, 220));
+		return TRUE;
 	case WM_CTLCOLORSTATIC:
+		if (GetDlgCtrlID((HWND)lp) == PANEL_CABECERA)
+			return panel_color_cabecera((HDC)wp);
 		SetBkMode((HDC)wp, TRANSPARENT);
 		SetTextColor((HDC)wp, v && GetDlgCtrlID((HWND)lp) == ID_ESTADO ? v->color : RGB(30, 30, 30));
 		return (INT_PTR)GetStockObject(WHITE_BRUSH);
@@ -641,7 +646,7 @@ static INT_PTR CALLBACK al_dialogo(HWND w, UINT aviso, WPARAM wp, LPARAM lp)
 				MessageBoxW(w,
 					    hay ? L"No se ha podido consultar. Comprueba la conexión a Internet."
 						: L"Tienes la última versión publicada: " CADENA(NEOFX_VER) L".",
-					    L"NeoFX Link", MB_OK | (hay ? MB_ICONWARNING : MB_ICONINFORMATION));
+					    L"NeoFX: Link", MB_OK | (hay ? MB_ICONWARNING : MB_ICONINFORMATION));
 		}
 		return TRUE;
 	}
@@ -655,9 +660,9 @@ void enviar_menu(void *p)
 	static const struct {
 		DLGTEMPLATE d;
 		WORD menu, clase;
-		wchar_t titulo[11];
+		wchar_t titulo[12];
 	} plantilla __attribute__((aligned(4))) = {
-		{WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME, 0, 0, 0, 0, 100, 100}, 0, 0, L"NeoFX Link"};
+		{WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_MODALFRAME, 0, 0, 0, 0, 100, 100}, 0, 0, L"NeoFX: Link"};
 
 	struct ventana v = {0};
 	ULONG_PTR activo = 0;

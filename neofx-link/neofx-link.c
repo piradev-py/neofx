@@ -45,7 +45,7 @@ bool obs_module_load(void)
 	obs_register_source(&info_audio);
 	proc_handler_add(obs_get_proc_handler(), "void neofx_link_enviar(in bool activar, in bool cpu, out bool activo)",
 			 enviar_proc, NULL);
-	obs_frontend_add_tools_menu_item("NeoFX: enviar a otro PC", enviar_menu, NULL);
+	obs_frontend_add_tools_menu_item("NeoFX: Link", enviar_menu, NULL);
 	obs_frontend_add_event_callback(al_evento, NULL);
 	aviso_iniciar();
 	return true;

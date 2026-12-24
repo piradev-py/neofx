@@ -138,7 +138,8 @@ static char *bajar(const wchar_t *url, DWORD tope, DWORD *tam, volatile LONG *av
 static bool consultar(void)
 {
 	char *texto = bajar(API AVISO_CONSULTA, 512 * 1024, NULL, NULL, NULL); /* la lista ocupa bastante */
-	const bool ok = texto && elegir(texto);
+	/* En la lista puede no haber todavía nada de este plugin: entonces no hay nada nuevo. */
+	const bool ok = texto && (elegir(texto) || AVISO_PREFIJO[0]);
 	bfree(texto);
 	return ok;
 }
